@@ -10,6 +10,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -349,6 +350,21 @@ def test_relay_sealed_command(w):
     files = f'{w.home}/files'
     assert w.caio('page', files).returncode == 0
     assert {'index.html', 'door.js', 'sw.js', 'icon-180.png'} <= set(os.listdir(files))
+
+
+def test_relay_sealed_self_check(w):
+    """caio tries the way of the phone itself, and says so only if it does not lead here."""
+    if sys.platform != 'linux':
+        return  # only there can one process be told to trust a certificate
+    port, cert = free_port(), f'{w.home}/known'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', cert + '.key', '-out', cert + '.crt'], check=True, stderr=subprocess.DEVNULL)
+    w.add('pass')
+    w.settings('pass', web={'relay': True, 'listen': f'127.0.0.1:{port}', 'cert': cert + '.crt', 'key': cert + '.key'})
+    ask = lambda: json.loads(w.caio('phone', 'pass', '--json', '--url', f'https://127.0.0.1:{port}', far='hub').stdout).get('problem')
+    assert 'certificate' in ask()
+    w.env['SSL_CERT_FILE'] = cert + '.crt'
+    for _ in range(3):
+        assert ask() is None, ask()
 
 
 def test_relay_sealed_page(w):

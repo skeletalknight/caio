@@ -355,7 +355,12 @@ func TryDoor(c config.Web) error {
 	here, there := net.Pipe()
 	defer here.Close()
 	go func() {
-		defer there.Close()
+		answered := false
+		defer func() {
+			if !answered { // Call goes on using a connection that has brought the answer
+				_ = there.Close()
+			}
+		}()
 		var size [2]byte
 		if _, err := io.ReadFull(there, size[:]); err != nil {
 			return
@@ -364,8 +369,9 @@ func TryDoor(c config.Web) error {
 		if _, err := io.ReadFull(there, record); err != nil || ws.Write(ctx, websocket.MessageBinary, record) != nil {
 			return
 		}
-		if _, record, err = ws.Read(ctx); err == nil {
-			_, _ = there.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(record))), record...))
+		if _, record, err := ws.Read(ctx); err == nil {
+			_, err = there.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(record))), record...))
+			answered = err == nil
 		}
 	}()
 	if _, err = seal.Call(here, own, key.Public()); err != nil {
