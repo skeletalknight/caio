@@ -55,15 +55,16 @@ const commands = {
   },
   /** Taps the button with this text, where a finger would. */
   async tap(text) {
-    const where = () => evaluate(`(() => { const el = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    // Nobody taps what is still sliding in, or lies under something else.
+    const where = () => evaluate(`(() => { const el = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, there: el.contains(document.elementFromPoint(x, y)) } })()`)
     let at = await where()
-    for (let n = 0, before; at && n < 40 && (at.x !== before?.x || at.y !== before?.y); n++) { // it can still be sliding in
+    for (let n = 0, before; at && n < 100 && !(at.there && at.x === before?.x && at.y === before?.y); n++) {
       before = at
       await new Promise(done => setTimeout(done, 50))
       at = await where()
     }
     if (!at) return false
-    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] })
     await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     return true
   },
