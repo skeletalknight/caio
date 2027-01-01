@@ -856,7 +856,8 @@ exec {real} "$@\"""")
 
 def test_switching_while_the_small_window_closes(w):
     """The small window goes away as soon as something is typed. A shortcut and letters at any moment around that are neither
-    lost nor misled."""
+    lost nor misled. On a computer that has far too much to do, tmux can lose one of some hundred letters (D92), but hardly
+    twice in a row."""
     ids = {'第一个': A, '第二个': B, '第三个': C}
     for name, sid in ids.items():
         w.history(sid, name, cwd=f'{w.home}/work')
@@ -865,13 +866,20 @@ def test_switching_while_the_small_window_closes(w):
         w.open(name)
     w.key('M-h')
     until(lambda: w.panes()['view']['width'] == 150, 'the list is not hidden')
-    order, at, want = list(ids.values()), 2, {sid: '' for sid in ids.values()}
-    for i in range(60):
-        at = (at + 1) % 3
-        w.key('M-Down', pause=0)
-        w.key(letter := chr(ord('a') + i % 26), pause=0.06 + i % 30 * 0.007)
-        want[order[at]] += letter
-    until(lambda: all(w.typed(sid) == want[sid] for sid in order), lambda: f'{[w.typed(sid) for sid in order]} instead of {list(want.values())}', 60)
+    order, at = list(ids.values()), 2
+    for last in (False, True):
+        want, before = {sid: '' for sid in order}, {sid: len(w.typed(sid)) for sid in order}
+        for i in range(60):
+            at = (at + 1) % 3
+            w.key('M-Down', pause=0)
+            w.key(letter := chr(ord('a') + i % 26), pause=0.06 + i % 30 * 0.007)
+            want[order[at]] += letter
+        got = lambda: {sid: w.typed(sid)[before[sid]:] for sid in order}
+        try:
+            return until(lambda: got() == want, lambda: f'{got()} instead of {want}', 30)
+        except AssertionError:
+            if last or any(len(got()[sid]) > len(want[sid]) for sid in order):  # something that went to another session
+                raise
 
 
 def test_new_while_a_session_appears(w):

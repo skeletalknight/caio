@@ -55,9 +55,10 @@ def run(name, test):
             screen = '\n'.join('      | ' + line for line in w.screen() if line.strip(' │'))
         except RuntimeError:
             screen = ''
+        gone = ''.join(f'      ~ {time.time() - at:.0f} s ago: {text}\n' for text, at in list(w.said.items())[-12:] if text not in screen)
         got = ''.join(f'      > {os.path.relpath(f, w.home)}: {open(f, "rb").read().decode(errors="replace")!r}\n' for f in sorted(glob.glob(f'{w.home}/**/typed-*', recursive=True)))
         at = next((f'{os.path.basename(t.filename)}:{t.lineno}: {t.line}' for t in reversed(traceback.extract_tb(e.__traceback__)) if os.path.basename(t.filename).startswith('test_')), '')
-        return False, f'FAIL  {title}: {e}\n      at {at}\n{got}{screen}'
+        return False, f'FAIL  {title}: {e}\n      at {at}\n{gone}{got}{screen}'
     finally:
         w.close()
 

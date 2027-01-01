@@ -104,6 +104,7 @@ class World(Terminal):
     def __init__(self, name, machine=False, config=None, width=150, others=(), sealed=False, home=None):
         if home:
             os.mkdir(home)  # which fails if there is one
+        self.said = {}  # what was to be read below the list, and when last
         self.home = home or os.path.realpath(tempfile.mkdtemp(prefix='caio-r-', dir='/tmp'))
         self.far = self.home + '/far'  # the home directory of the other machine
         self.others = []  # and of further ones
@@ -158,6 +159,14 @@ exec env HOME={self.home}/$to TMUX_TMPDIR={self.home}/$to/tmux bash -c "$*"
 
     def wait(self, what, where, pattern, seconds=15):
         until(lambda: re.search(pattern, where()), f'{what}: {pattern!r} did not appear within {seconds} s', seconds)
+
+    def screen(self):
+        lines = super().screen()
+        for line in lines[-8:-1]:  # where notices are, which are gone when a test gives up
+            if text := cut(line, 0, LIST).strip():
+                self.said.pop(text, None)
+                self.said[text] = time.time()
+        return lines
 
     def resize(self, columns, rows=42):
         self.tmux('resize-window', '-t', '=t:', '-x', str(columns), '-y', str(rows))
