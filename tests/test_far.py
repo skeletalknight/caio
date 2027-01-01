@@ -67,6 +67,19 @@ def test_far_connection_drops_while_typing(w):
     assert w.typed(A, far=True) == 'please ', 'keys for the list went to the CLI: ' + w.typed(A, far=True)
 
 
+def test_far_what_ssh_leaves_behind(w):
+    """What ssh has started to get to the machine can outlive it with its output still open. The break is noticed all the same."""
+    far_session(w, A, '远程会话')
+    w.in_ssh('case "$*" in *" agent"*) sleep 40 </dev/null >/dev/null & esac\n')
+    w.start()
+    w.wait('connected', w.left, '远程会话')
+    tries = lambda: len(open(f'{w.home}/ssh-pids').read().split())
+    time.sleep(1)
+    before = tries()
+    w.cut_connection()
+    until(lambda: tries() > before, 'it does not connect again', 12)
+
+
 def test_far_machine_stalls(w):
     """A machine that does not answer holds nothing up here."""
     w.history(B, '本机甲')

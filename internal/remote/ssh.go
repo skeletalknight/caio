@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/skeletalknight/caio/internal/config"
 	"github.com/skeletalknight/caio/internal/model"
@@ -71,11 +72,21 @@ func controlDir() string {
 	return dir
 }
 
-func (s *SSH) run(stdin io.Reader, script string) (string, error) {
+// leftBehind is how long what ssh has started for a ProxyCommand or ProxyJump may keep its output open after it has ended.
+// Otherwise a broken connection would not be noticed as long as such a program hangs.
+const leftBehind = 2 * time.Second
+
+func (s *SSH) command(script string) *exec.Cmd {
 	c := exec.Command("ssh", append(s.options("-o", "BatchMode=yes", "-C", "-T"), s.Destination, "sh -c "+shellQuote("echo; "+script))...)
+	c.WaitDelay = leftBehind
+	return c
+}
+
+func (s *SSH) run(stdin io.Reader, script string) (string, error) {
+	c := s.command(script)
 	var out, errs tail
 	c.Stdin, c.Stdout, c.Stderr = stdin, &out, &errs
-	if err := c.Run(); err != nil {
+	if err := c.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return "", sshError(err, errs.String())
 	}
 	// Shells read some start-up files for commands, too, and those may print a greeting first, even without a line break.
@@ -265,7 +276,7 @@ func (s *SSH) open(h header) (*stream, error) {
 // start runs a command on the machine that talks to this one through its input and output. Other programs may write
 // something first.
 func (s *SSH) start(script string) (*stream, error) {
-	c := exec.Command("ssh", append(s.options("-o", "BatchMode=yes", "-C", "-T"), s.Destination, "sh -c "+shellQuote("echo; "+findTmux+environment()+script))...)
+	c := s.command(findTmux + environment() + script)
 	var errs tail
 	c.Stderr = &errs
 	in, err := c.StdinPipe()
@@ -279,10 +290,14 @@ func (s *SSH) start(script string) (*stream, error) {
 	if err := c.Start(); err != nil {
 		return nil, err
 	}
-	st := &stream{Reader: out, WriteCloser: in, stop: func() { _ = c.Process.Kill() }}
+	st := &stream{Reader: out, WriteCloser: in, stop: func() {
+		// When it is asked to end, it also ends what it has started, which it cannot do when it is killed.
+		_ = c.Process.Signal(syscall.SIGTERM)
+		time.AfterFunc(time.Second, func() { _ = c.Process.Kill() })
+	}}
 	st.wait = sync.OnceValue(func() error {
 		err := c.Wait()
-		if err == nil {
+		if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 			return nil
 		}
 		if st.answered.Load() && c.ProcessState.ExitCode() == 255 {
