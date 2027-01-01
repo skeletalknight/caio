@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Stage for the films in the README</title>
+<style>
+* { box-sizing: border-box; margin: 0 }
+body { width: 1040px; height: 650px; overflow: hidden; position: relative; background: #0e1016; color: #fff; font: 600 23px/1.3 -apple-system, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased }
+/* The colours of the three CLIs, as in the logo. */
+#wall { position: absolute; inset: 0; background:
+  radial-gradient(90% 110% at 0% 0%, #b3623d 0%, transparent 60%),
+  radial-gradient(90% 120% at 100% 100%, #4a6fd0 0%, transparent 62%),
+  radial-gradient(80% 90% at 62% 30%, #3f9b78 0%, transparent 70%),
+  #27414a }
+canvas { position: absolute; left: 0; top: 0; width: 1040px; height: 650px }
+#title { position: absolute; left: 0; right: 0; top: 270px; text-align: center; font-size: 46px; text-shadow: 0 2px 20px #0005 }
+#strip { position: absolute; left: 30px; right: 30px; bottom: 0; height: 58px; display: flex; align-items: center; justify-content: space-between; text-shadow: 0 1px 10px #0005 }
+#keys { display: flex; gap: 6px; text-shadow: none }
+kbd { display: inline-block; min-width: 34px; padding: 3px 10px 4px; text-align: center; border-radius: 8px; background: #f6f7f9; color: #14161b; font: 600 18px/24px -apple-system, "PingFang SC", sans-serif; box-shadow: 0 3px 0 #a9afbb, 0 6px 14px #0004 }
+#phone { position: absolute; width: 284px; height: 606px; left: 0; top: 0; border-radius: 46px; background: #08090b; padding: 8px; box-shadow: 0 30px 80px #000a, 0 0 0 1px #ffffff38, inset 0 0 0 2px #2a2d34; transform-origin: 0 0 }
+#screen { position: relative; width: 268px; height: 590px; border-radius: 38px; overflow: hidden; background: #f4f4f2 }
+#screen img { position: absolute; left: 0; top: 34px; width: 268px; height: auto }
+#bar { position: absolute; left: 0; right: 0; top: 0; height: 34px; padding: 9px 22px 0 28px; display: flex; justify-content: space-between; color: #111; font: 600 11px/16px -apple-system, sans-serif }
+#island { position: absolute; left: 50%; top: 8px; width: 78px; height: 22px; margin-left: -39px; border-radius: 11px; background: #000 }
+#battery { width: 21px; height: 10px; margin-top: 3px; border: 1.2px solid #111; border-radius: 3px; padding: 1.2px } #battery::before { content: ''; display: block; width: 74%; height: 100%; border-radius: 1px; background: #111 }
+#banner { position: absolute; left: 8px; right: 8px; top: 38px; padding: 9px 11px; border-radius: 17px; background: #fffffff2; color: #111; box-shadow: 0 8px 26px #0004; font: 400 11px/15px -apple-system, "PingFang SC", sans-serif; display: flex; gap: 9px; align-items: center }
+#banner img { position: static; width: 30px; height: 30px; border-radius: 7px; flex: none } #banner b { display: block; font-weight: 600 }
+#finger { position: absolute; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #2f6fdb55; border: 2px solid #2f6fdbcc }
+#card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; background: #101218 }
+#card p { color: #d9dce3; font-size: 25px } #card small { color: #8b919d; font: 500 17px Menlo, "PingFang SC", monospace }
+</style>
+<div id="wall"></div>
+<canvas id="window" width="1440" height="900"></canvas>
+<p id="title"></p>
+<div id="strip"><span id="caption"></span><span id="keys"></span></div>
+<div id="phone"><div id="screen"><div id="bar"><span>9:41</span><span id="battery"></span></div><img id="page"><img id="next"><div id="banner"><img id="icon"><span><b></b><span></span></span></div><i id="finger"></i></div><div id="island"></div></div>
+<div id="card"><canvas id="logo" width="928" height="256" style="position:static;width:464px;height:128px"></canvas><p></p><small></small></div>
+<script src="stage.js"></script>

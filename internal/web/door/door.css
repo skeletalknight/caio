@@ -1,0 +1,21 @@
+/* Only for what stands here before the page itself has come from the computer. */
+html { background: #f6f6f4; color-scheme: light dark }
+#entry { --text: #1b1c1f; --soft: #6b6d74; --panel: #fff; --line: #e4e4e0; --accent: #2f6fdb; --on-accent: #fff;
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 34px 20vh; overflow-y: auto;
+  text-align: center; color: var(--soft); font: 16px/1.5 -apple-system, "SF Pro Text", "PingFang SC", "Noto Sans SC", system-ui, sans-serif }
+#entry[hidden] { display: none }
+#entry img { width: 64px; height: 64px; border-radius: 15px }
+#entry p { margin: 0; max-width: 24em; text-wrap: balance }
+#entry b { color: var(--text); font-weight: 600 }
+#entry ol { margin: 0; padding-left: 1.4em; text-align: left; color: var(--text); display: grid; gap: 8px }
+#entry small { font-size: 13px }
+#entry button { font: inherit; border: 0; border-radius: 12px; padding: 10px 22px; cursor: pointer; background: none; color: var(--accent) }
+#entry button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600 }
+#entry button.inline { padding: 0; border-radius: 0 }
+#entry input { font: inherit; width: 100%; max-width: 380px; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); outline: none }
+#entry .spin { width: 16px; height: 16px; border: 2px solid var(--soft); border-top-color: transparent; border-radius: 50%; animation: entry-turn 1s linear infinite }
+@keyframes entry-turn { to { transform: rotate(360deg) } }
+@media (prefers-color-scheme: dark) {
+  html { background: #0f1012 }
+  #entry { --text: #e9eaed; --soft: #9a9da6; --panel: #191b1f; --line: #292c31; --accent: #87afff; --on-accent: #0d1424 }
+}
