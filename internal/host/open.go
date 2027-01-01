@@ -125,7 +125,7 @@ func (h *Host) Open(r OpenRequest) (Opened, error) {
 	}
 	// The shell stays out of the way: it only provides the user's PATH, aliases and proxy settings.
 	// The session starts where the tmux client runs. The -c option would expand "#" in the name of the directory.
-	_, err = h.tmux.RunIn(dir, "new-session", "-d", "-s", name, "-x", "120", "-y", "40",
+	_, err = h.tmux.Spawn(dir, "new-session", "-d", "-s", name, "-x", "120", "-y", "40",
 		"-e", "DISABLE_AUTO_UPDATE=true", "-e", "AGY_CLI_OSC7501=on", h.shell(), h.shellFlags(), strings.Join(line, " "),
 		";", "set-option", "-t", "="+name+":", "@caio_cli", string(r.CLI),
 		";", "set-option", "-t", "="+name+":", "@caio_id", id,

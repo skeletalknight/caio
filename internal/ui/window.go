@@ -103,7 +103,7 @@ func (w *window) outliving(c *exec.Cmd) []string {
 // show replaces what the right side runs.
 func (w *window) show(c *exec.Cmd) error {
 	w.given++
-	_, err := w.tmux.Run(append([]string{"set-option", "-pu", "-t", w.view, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", w.view}, w.outliving(c)...)...)
+	_, err := w.tmux.Spawn("", append([]string{"set-option", "-pu", "-t", w.view, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", w.view}, w.outliving(c)...)...)
 	return err
 }
 
@@ -153,7 +153,7 @@ func (w *window) sendAway(st windowState) []string {
 func (w *window) openConsole(st windowState, c *exec.Cmd, place string, rows int) error {
 	w.given++
 	if st.console != "" {
-		_, err := w.tmux.Run(slices.Concat([]string{"set-option", "-pu", "-t", st.console, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", st.console}, w.outliving(c),
+		_, err := w.tmux.Spawn("", slices.Concat([]string{"set-option", "-pu", "-t", st.console, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", st.console}, w.outliving(c),
 			[]string{";", "set-option", "-p", "-t", st.console, "@caio_place", place, ";", "select-pane", "-t", st.console})...)
 		return err
 	}

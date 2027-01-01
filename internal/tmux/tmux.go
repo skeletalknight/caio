@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Server is a tmux server on its own socket, separate from any tmux the user runs.
@@ -57,6 +58,20 @@ func (s Server) RunIn(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("tmux %s: %w", args[0], err)
 	}
 	return strings.TrimRight(out.String(), "\n"), nil
+}
+
+// Spawn is RunIn for a command that starts a program in a terminal. Now and then macOS has no terminal to give ("fork failed:
+// Device not configured"), and has one a moment later.
+func (s Server) Spawn(dir string, args ...string) (out string, err error) {
+	for n := 0; n < 5; n++ {
+		if n > 0 {
+			time.Sleep(time.Duration(n) * 50 * time.Millisecond)
+		}
+		if out, err = s.RunIn(dir, args...); err == nil || !strings.Contains(err.Error(), "fork failed") {
+			break
+		}
+	}
+	return out, err
 }
 
 // Running reports whether the server is up, with or without sessions.

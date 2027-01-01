@@ -56,7 +56,7 @@ func (h *Host) Console(dir string, leave bool) (string, error) {
 	if h.csh() {
 		login = "-i"
 	}
-	_, err = h.tmux.RunIn(dir, "new-session", "-d", "-s", name, "-x", "100", "-y", "24", h.shell(), login,
+	_, err = h.tmux.Spawn(dir, "new-session", "-d", "-s", name, "-x", "100", "-y", "24", h.shell(), login,
 		";", "set-option", "-t", "="+name+":", consoleOption, real,
 		";", "set-option", "-t", "="+name+":", leaveOption, way,
 		";", "set-option", "-w", "-t", "="+name+":", "remain-on-exit", "off") // it is over with the shell, whatever its last command returned

@@ -262,6 +262,36 @@ def test_switching_as_a_session_ends(w):
     assert 'stand-in bbbbbbbb' in w.right(), 'it has been replaced'
 
 
+def test_ended_at_once(w):
+    """A CLI that ends before it has ever been in the list can be started again right away."""
+    w.history(A, '开不起来')
+    w.start()
+    real = open(f'{w.home}/bin/claude').read()
+    for _ in range(4):  # the list looks once a second, so this does not always happen in between
+        stub(f'{w.home}/bin/claude', 'sleep 0.1')
+        w.key('Home', 'Enter')
+        w.wait('closed', w.right, '会话已结束')
+        with open(f'{w.home}/bin/claude', 'w') as f:
+            f.write(real)
+        w.key('M-l', 'Enter', pause=0.05)
+        w.wait('started again', w.right, 'stand-in aaaaaaaa')
+        w.tmux('kill-session', '-t', f'={next(s["host"] for s in w.ls() if s.get("host"))}', sock='r')
+        w.wait('closed again', w.right, '会话已结束')
+        w.key('M-l')
+        w.wait('in the history', w.left, '▾ work')
+
+
+def test_no_terminal_for_a_moment(w):
+    """macOS now and then refuses to start a program in a terminal, which is no reason to bother the user."""
+    w.history(A, '要打开的')
+    w.start()
+    stub(f'{w.home}/bin/tmux', f"""for v in new-session attach-session; do case "$*" in *"$v"*) [ -e {w.home}/refused-$v ] || {{ touch {w.home}/refused-$v; echo "respawn pane failed: fork failed: Device not configured" >&2; exit 1; }};; esac; done
+exec {shutil.which("tmux")} "$@\"""")
+    w.key('Home', 'Enter')
+    w.wait('open', w.right, 'stand-in aaaaaaaa')
+    assert all(os.path.exists(f'{w.home}/refused-{v}') for v in ('new-session', 'attach-session'))
+
+
 def test_missing_directory(w):
     """A conversation whose directory is gone opens in the nearest one that exists, and the user is told."""
     w.history(A, '目录没了', cwd=f'{w.home}/work/gone/deeper')

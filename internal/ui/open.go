@@ -20,7 +20,10 @@ import (
 
 // open shows a session, starting its CLI first if necessary.
 func (m *sidebar) open(s model.Session, focus bool) tea.Cmd {
-	if s.Open() && s.State != model.Exited {
+	if s.Key() == m.over && s.ID == "" {
+		return nil // there is no conversation to go on with
+	}
+	if s.Open() && s.State != model.Exited && s.Key() != m.over {
 		return m.show(s, focus)
 	}
 	if s.Elsewhere && s.Job == "" {

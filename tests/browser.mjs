@@ -55,7 +55,13 @@ const commands = {
   },
   /** Taps the button with this text, where a finger would. */
   async tap(text) {
-    const at = await evaluate(`(() => { const el = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    const where = () => evaluate(`(() => { const el = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    let at = await where()
+    for (let n = 0, before; at && n < 40 && (at.x !== before?.x || at.y !== before?.y); n++) { // it can still be sliding in
+      before = at
+      await new Promise(done => setTimeout(done, 50))
+      at = await where()
+    }
     if (!at) return false
     await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
     await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

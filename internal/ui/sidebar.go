@@ -114,6 +114,7 @@ type sidebar struct {
 	place    int           // the row it was last seen in
 	was      model.Session // that one, as it was seen there
 	closed   string        // key of the session the user has closed last
+	over     string        // and of the one that has ended last, which the list can still show for a second
 	arriving string        // key of a session that has just been started and is not in the list yet
 	top      int           // first visible row
 	helpTop  int           // first visible line of the help

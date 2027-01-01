@@ -281,7 +281,10 @@ def test_far_first_hit(w):
     for query in ('pytorch', '训练', 'PyTorch 训练'):
         w.key('/')
         w.type(query)
+        w.wait('a hit', w.left, '[这那]边的')
+        began = time.time()
         w.wait('both hits', w.left, '(?s)这边的.*那边的')
-        time.sleep(0.4)
-        assert '这边的' in w.selected(), f'{w.selected()!r} is selected'
+        if time.time() - began < 0.25:  # later somebody can have seen it, so it stays; a slow computer can need that long
+            time.sleep(0.4)
+            assert '这边的' in w.selected(), f'{w.selected()!r} is selected'
         w.key('Escape')

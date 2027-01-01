@@ -21,10 +21,12 @@ func (m *sidebar) ended() tea.Cmd {
 	msg := endedMsg{machine: m.shownMachine, key: m.shown, pane: m.pane,
 		// ssh ends with 255 when it loses the connection. Any other error comes from the command that shows the session.
 		early: m.win.viewStatus != 0 && (m.win.viewStatus != 255 || time.Since(m.attachedAt) < 3*time.Second)}
-	if m.arriving == m.shown {
-		m.arriving = ""
-	}
+	gone := m.arriving == m.shown
 	m.attached, m.shown, m.asked = false, "", time.Time{}
+	if gone { // before it was ever in the list, so the next key is for the row it was started from
+		m.arriving = ""
+		m.refresh()
+	}
 	if msg.machine == "" && msg.pane == "" {
 		if l, ok := m.machines[0].(remote.Local); ok && m.win.viewStatus == 0 && l.Tmux().Has(strings.TrimPrefix(msg.key, "/host/")) {
 			m.welcome(tr("另一个终端接管了这个会话\n它仍在运行，选中后按回车可以再次显示。", "Another terminal has taken the session over\nIt keeps running. Press Enter on it to show it again."), true)
@@ -75,6 +77,7 @@ func (m *sidebar) explainEnd(msg endedMsg) tea.Cmd {
 		}
 		return nil
 	}
+	m.over = msg.key
 	// The focus stays where it is, because the user may still be typing; see welcome.Update.
 	m.welcome(endedText(), true)
 	return nil
