@@ -362,6 +362,103 @@ def test_relay_phone_lock(w):
     assert ask()['create']
 
 
+@also_sealed
+def test_relay_phone_second_login(w):
+    """Safari and the app on the home screen keep their data apart. The second one comes in with the link that the first one has
+    used and the passkey that belongs to it. The link alone is worth nothing."""
+    w.history(A, '锁住的标题', far='hub')
+    p, key, other = Phone(w, url='https://caio.example', lock='10m').pair(), Passkey(w), Passkey(w)
+
+    def join(q, answer=None, code=None, expect=409):
+        status, body, r = q.raw('POST', '/api/pair', {'code': code or p.code, 'name': 'home', **(answer or {})})
+        assert status == expect, (status, body)
+        return json.loads(body), r
+
+    def enter(q, said, r):
+        """Uses what has been given to an unlocked page."""
+        if w.sealed:
+            q.open = said['open']
+        else:
+            q.cookie = '; '.join([c.split(';')[0] for c in r.headers.get_all('Set-Cookie') if 'Max-Age=0' not in c] + ([q.cookie] if q.cookie else []))
+
+    q = p.another()
+    assert 'again' not in join(q, expect=403)[0], 'there is no passkey yet'
+    status, body, r = p.raw('POST', '/api/unlock', key.answer(p.api('/api/challenge', {})))
+    assert status == 200, body
+    enter(p, json.loads(body), r)
+    p.session('锁住的标题')
+    for wrong in ('0' * 32, ''):
+        assert 'again' not in join(q, code=wrong or 'x', expect=403)[0]
+    ask = lambda q: {**join(q)[0]['again'], 'create': False}
+    asked = ask(q)
+    assert asked['rp'] == 'caio.example' and base64.urlsafe_b64decode(asked['cred'] + '==') == key.id, asked
+    for wrong in ({'flags': 0x01}, {'flags': 0x04}, {'host': 'evil.example'}, {'origin': 'https://evil.example'}, {'type': 'webauthn.create'}, {'sign': other}, {'id': other.id}, {'challenge': asked['challenge']}):
+        join(q, key.answer(ask(q), **wrong), expect=403)
+    join(q, {**key.answer(ask(q)), 'signature': '*'}, expect=400)
+    if w.sealed:  # the question is for the phone that has asked, whoever else has the link
+        join(q.another(), key.answer(ask(q)), expect=409)
+    assert q.raw('GET', '/api/lock')[0] == 401 and len(p.api('/api/settings')['devices']) == 1
+    good = key.answer(ask(q))
+    said, r = join(q, good, expect=200)
+    if w.sealed:
+        q.ask(renew=True)
+    enter(q, said, r)
+    q.session('锁住的标题')  # it need not be unlocked once more
+    p.session('锁住的标题')
+    join(p.another(), good, expect=409)  # an answer counts once
+    stored = open(f'{w.home}/hub/.local/state/caio/web-r/devices.json').read()
+    assert p.code not in stored and [d['name'] for d in json.loads(stored)] == ['test', 'home'], stored
+    assert 'code' not in w.caio('phone', '--devices', '--json', far='hub').stdout
+    # Both are on the same phone, so both are out when it is lost.
+    w.caio('phone', '--remove', json.loads(stored)[0]['id'], far='hub')
+    assert p.raw('GET', '/api/settings')[0] == q.raw('GET', '/api/settings')[0] == 401 if not w.sealed else not json.loads(w.caio('phone', '--devices', '--json', far='hub').stdout)
+    assert 'again' not in join(p.another(), expect=403)[0]
+
+
+@also_sealed
+def test_relay_phone_home_screen(w):
+    """The same on the page."""
+    if not (Browser.CHROME and shutil.which('node')):
+        return
+    w.history(B, '看图', far='hub')
+    b = opened_page(w, lock='10m')
+    shot = lambda name: os.environ.get('SHOTS') and b('shot', f'{os.environ["SHOTS"]}/{name}-{"sealed" if w.sealed else "own"}.png')
+    devices = lambda: json.loads(w.caio('phone', '--devices', '--json', far='hub').stdout)
+    try:
+        b.wait('请先设置一次')
+        b('tap', '设置')
+        b.wait('看图')
+        b('agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1')
+        b('before', "Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true })")
+        b('forget', b.link)
+        b('open', b.link)
+        b.wait('已经用这个链接配对过')
+        shot('again')
+        b('owner', False)
+        b('tap', '确认')
+        b.wait('没有确认成功')
+        shot('again-failed')
+        b('owner', True)
+        b('tap', '重试')
+        b.wait('已经用这个链接配对过')
+        b('tap', '确认')
+        b.wait('看图')
+        assert '#pair' not in b('js', 'location.href') and [d['name'] for d in devices()][1:] == ['iPhone（主屏幕）'], devices()
+        b('reload')
+        b.wait('看图')
+        # Without the passkey the user can enter a new link.
+        w.caio('phone', '--remove', devices()[1]['id'], far='hub')
+        assert devices() == []
+        b('forget', b.link)
+        b('open', b.link)
+        b.wait('配对码不对或已过期')
+        shot('used-up')
+        assert b('js', "!!document.querySelector('input').offsetParent")
+        assert not b('problems')
+    finally:
+        b.close()
+
+
 def test_relay_phone_page(w):
     """The page itself: it is set up with the face, locks without use and leads back to where it was, and a second tap does not
     answer a question that has only just appeared."""

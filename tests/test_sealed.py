@@ -352,7 +352,7 @@ def test_relay_sealed_command(w):
     assert {'index.html', 'door.js', 'sw.js', 'icon-180.png'} <= set(os.listdir(files))
 
 
-def test_relay_sealed_self_check(w):
+def test_relay_door_self_check(w):
     """caio tries the way of the phone itself, and says so only if it does not lead here."""
     if sys.platform != 'linux':
         return  # only there can one process be told to trust a certificate
@@ -408,6 +408,15 @@ def test_relay_sealed_page(w):
         assert b('js', f"{secret}.then(k => crypto.subtle.exportKey('pkcs8', k)).then(() => 'readable', e => e.name)") == 'InvalidAccessError'
         # From now on the page speaks only with that server.
         assert b('js', "fetch('https://evil.example/').then(() => 'sent', e => e.name)") == 'TypeError'
+        # A new code of the same computer is most likely for the home screen, so it is not used up here.
+        newer = invited(w, 'mac', port, cert, site.address)
+        b('open', 'about:blank')
+        b('open', newer)
+        b.wait('添加到主屏幕')
+        assert here() == newer
+        b('tap', '不用，就在这里打开')
+        b.wait('密室里的标题')
+        assert '#pair' not in here() and len(devices()) == 1, (here(), devices())
         # It opens again without the place it has come from, still unlocked, and with the old link, which the home screen may keep.
         site.close()
         b('open', 'about:blank')
@@ -466,6 +475,16 @@ def test_relay_sealed_page(w):
         b.wait('密室里的标题', 5)
         left = b('js', 'caches.keys()')
         assert len(left) == 3 and 'caio-app-evil' not in left and b('js', 'document.title') == 'caio', left
+        # A phone that has been removed is paired anew when it scans the next code.
+        w.caio('phone', '--remove', devices()[0]['id'], far='mac')
+        b.wait('还没有配对，或已被移除', 5)
+        link = invited(w, 'mac', port, cert, site.address)
+        b('open', 'about:blank')
+        b('open', link)
+        b.wait('添加到主屏幕')
+        b('tap', '不用，就在这里打开')
+        b.wait('密室里的标题')
+        assert len(devices()) == 1, devices()
         problems = [p for p in b('problems') if 'connection was lost' not in p]
         assert not problems, problems
     finally:

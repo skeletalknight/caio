@@ -2,6 +2,8 @@ package web
 
 import (
 	"cmp"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -82,27 +84,35 @@ func (s *server) device(r *http.Request) (Device, bool) {
 }
 
 func (s *server) pair(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Code, Name string }
-	if !read(w, r, &in) {
-		return
+	var in struct {
+		Code, Name string
+		passkey
 	}
-	if err := accept(in.Code); err != nil {
-		time.Sleep(time.Second)
-		fail(w, http.StatusForbidden, err)
+	if !read(w, r, &in) {
 		return
 	}
 	var peer []byte
 	if from := seal.From(r); from != nil {
 		peer = from.Peer
 	}
-	d, token, err := s.devices.add(cmp.Or(in.Name, "phone"), peer)
+	var first Device
+	if err := accept(in.Code); err != nil {
+		if first = s.again(w, in.Code, peer, in.passkey, err); first.Key == "" {
+			return
+		}
+	}
+	d, token, err := s.devices.add(cmp.Or(in.Name, "phone"), in.Code, peer, first)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	fmt.Println(time.Now().Format("01-02 15:04:05"), "paired", d.Name)
+	said := map[string]string{"name": d.Name}
+	if first.Key != "" { // it has just recognised its owner
+		s.opened(w, r, d.ID, said)
+	}
 	if peer != nil {
-		answer(w, map[string]string{"name": d.Name})
+		answer(w, said)
 		return
 	}
 	cookie := http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: 400 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode}
@@ -113,7 +123,34 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 		cookie.Name, cookie.Secure = safeCookie, true
 	}
 	http.SetCookie(w, &cookie)
-	answer(w, map[string]string{"name": d.Name})
+	answer(w, said)
+}
+
+// again lets a phone in that comes with a code which has been used. On an iPhone the app on the home screen and Safari keep
+// their data apart, so both have to be paired, but what the user has is one link. The passkey from the first time is known to
+// both. So whoever has the link and also the passkey that belongs to it does not need another code.
+//
+// It returns the device of the first time, or has answered itself.
+func (s *server) again(w http.ResponseWriter, code string, peer []byte, p passkey, used error) Device {
+	first, ok := s.devices.paired(code)
+	if !ok || !s.lock.on() {
+		time.Sleep(time.Second)
+		fail(w, http.StatusForbidden, used)
+		return Device{}
+	}
+	who := "again " + usedCode(code) + hex.EncodeToString(peer) // the question counts only for the phone that was asked
+	if p.ID == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": used.Error(), "again": map[string]string{"challenge": b64.EncodeToString(s.lock.ask(who, false)), "rp": s.lock.host, "cred": first.Cred}})
+		return Device{}
+	}
+	if status, err := s.lock.check(who, first, p); err != nil {
+		time.Sleep(time.Second)
+		fail(w, status, err)
+		return Device{}
+	}
+	return first
 }
 
 func (s *server) unpair(w http.ResponseWriter, r *http.Request, d Device) {

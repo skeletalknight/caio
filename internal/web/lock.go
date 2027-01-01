@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -89,7 +90,9 @@ func (l *lock) ask(device string, create bool) []byte {
 	_, _ = rand.Read(value)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.asked[device] = challenge{value, create, time.Now().Add(challengeLasts)}
+	now := time.Now()
+	maps.DeleteFunc(l.asked, func(_ string, c challenge) bool { return now.After(c.until) })
+	l.asked[device] = challenge{value, create, now.Add(challengeLasts)}
 	return value
 }
 
@@ -186,56 +189,90 @@ func (s *server) challenge(w http.ResponseWriter, _ *http.Request, d Device) {
 
 var errPasskey = errors.New("the passkey was not accepted")
 
+// passkey is what the phone says once it has recognised its owner.
+type passkey struct{ ID, Client, Auth, Signature, Key string }
+
+func (p passkey) parts() (id, client, auth, signature, key []byte, err error) {
+	for _, v := range []struct {
+		to   *[]byte
+		text string
+	}{{&id, p.ID}, {&client, p.Client}, {&auth, p.Auth}, {&signature, p.Signature}, {&key, p.Key}} {
+		if *v.to, err = b64.DecodeString(strings.TrimRight(v.text, "=")); err != nil {
+			return
+		}
+	}
+	return
+}
+
+var errLate = errors.New("this took too long, try again")
+
+// check tells whether p answers the last question to who with the passkey of d.
+func (l *lock) check(who string, d Device, p passkey) (status int, err error) {
+	c, ok := l.take(who)
+	if !ok {
+		return http.StatusConflict, errLate
+	}
+	id, client, auth, signature, _, err := p.parts()
+	if err != nil {
+		return http.StatusBadRequest, errPasskey
+	}
+	if c.create || !l.vouched(client, auth, c) || !signedBy(d, id, client, auth, signature) {
+		return http.StatusForbidden, errPasskey
+	}
+	return 0, nil
+}
+
 func (s *server) unlock(w http.ResponseWriter, r *http.Request, d Device) {
-	var in struct{ ID, Client, Auth, Signature, Key string }
+	var in passkey
 	if !read(w, r, &in) {
 		return
 	}
+	var status int
+	var err error
+	if d.Key == "" {
+		status, err = s.setUp(d, in)
+	} else {
+		status, err = s.lock.check(d.ID, d, in)
+	}
+	if err != nil {
+		fail(w, status, err)
+		return
+	}
+	said := map[string]string{}
+	s.opened(w, r, d.ID, said)
+	answer(w, said)
+}
+
+// setUp takes the first passkey of a device.
+func (s *server) setUp(d Device, in passkey) (status int, err error) {
 	c, ok := s.lock.take(d.ID)
 	if !ok {
-		fail(w, http.StatusConflict, errors.New("this took too long, try again"))
-		return
+		return http.StatusConflict, errLate
 	}
-	var raw [5][]byte
-	for i, v := range []string{in.ID, in.Client, in.Auth, in.Signature, in.Key} {
-		var err error
-		if raw[i], err = b64.DecodeString(strings.TrimRight(v, "=")); err != nil {
-			fail(w, http.StatusBadRequest, errPasskey)
-			return
+	id, client, auth, _, key, err := in.parts()
+	if err != nil {
+		return http.StatusBadRequest, errPasskey
+	}
+	if !c.create || !s.lock.vouched(client, auth, c) || !madeHere(auth, id, key) {
+		return http.StatusForbidden, errPasskey
+	}
+	return http.StatusForbidden, s.devices.change(d.ID, func(v *Device) error {
+		if v.Key != "" { // another page was faster; a passkey is never replaced from the phone
+			return errPasskey
 		}
-	}
-	id, client, auth, signature, key := raw[0], raw[1], raw[2], raw[3], raw[4]
-	if !s.lock.vouched(client, auth, c) {
-		fail(w, http.StatusForbidden, errPasskey)
-		return
-	}
-	if c.create {
-		if !madeHere(auth, id, key) {
-			fail(w, http.StatusForbidden, errPasskey)
-			return
-		}
-		err := s.devices.change(d.ID, func(v *Device) error {
-			if v.Key != "" { // another page was faster; a passkey is never replaced from the phone
-				return errPasskey
-			}
-			v.Cred, v.Key = b64.EncodeToString(id), b64.EncodeToString(key)
-			return nil
-		})
-		if err != nil {
-			fail(w, http.StatusForbidden, err)
-			return
-		}
-	} else if !signedBy(d, id, client, auth, signature) {
-		fail(w, http.StatusForbidden, errPasskey)
-		return
-	}
-	open := s.lock.unlock(d.ID)
+		v.Cred, v.Key = b64.EncodeToString(id), b64.EncodeToString(key)
+		return nil
+	})
+}
+
+// opened gives a page the secret that keeps it open.
+func (s *server) opened(w http.ResponseWriter, r *http.Request, device string, said map[string]string) {
+	open := s.lock.unlock(device)
 	if seal.From(r) != nil { // there are no cookies, and the secret is of no use without the key of the phone
-		answer(w, map[string]string{"open": open})
+		said["open"] = open
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: openCookie, Value: open, Path: "/", MaxAge: int(lockLongest.Seconds()), HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: true})
-	answer(w, map[string]string{})
 }
 
 // vouched checks what the browser and the phone say about the question: that it is ours, was asked by this page, and that

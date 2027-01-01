@@ -40,7 +40,7 @@ export function lock() {
 const face = /iPhone|iPad/.test(navigator.userAgent) ? t('面容 ID', 'Face ID') : t('指纹、面容或锁屏密码', 'your finger, face or screen lock')
 
 /** Asks the phone who is holding it. The first time it makes the passkey for that. */
-async function vouch(c) {
+export async function vouch(c) {
   if (!window.PublicKeyCredential) throw new Error(t('这个浏览器不能解锁。请更新系统，或换用 Safari、Chrome', 'This browser cannot unlock the page. Update the system, or use Safari or Chrome.'))
   if (c.rp !== location.hostname) throw new Error(t(`请从 https://${c.rp} 打开`, `Open the page at https://${c.rp}`))
   const options = { challenge: bytes(c.challenge), timeout: 60000 }, signal = AbortSignal.timeout(65000) // it may never ask

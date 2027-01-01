@@ -44,6 +44,13 @@ class Phone:
         assert r.returncode == 0, r
         self.code, self.cookie = json.loads(r.stdout)['code'], None
 
+    def another(self):
+        """Somebody else with the same link, or another app on the same phone."""
+        p = object.__new__(type(self))
+        vars(p).update(vars(self))
+        p.cookie = p.open = None
+        return p
+
     def raw(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
         h = {'Cookie': self.cookie} if self.cookie else {}
@@ -139,6 +146,9 @@ class Sealed(Phone):
         threading.Thread(target=listen, args=(self.process, self.answers, self.news), daemon=True).start()
         return self
 
+    def another(self):
+        return super().another().connect(self.address)
+
     def ask(self, **request):
         """Returns what the scripts of the page get, or what has gone wrong."""
         with self.news:
@@ -219,7 +229,8 @@ def opened_page(w, far='hub', before='', **web):
         p = Phone(w, far, port=port, url=f'https://caio.example:{port}', cert=cert + '.crt', key=cert + '.key', **{'lock': 'off', **web})
         b = Browser(w, 'caio.example', port)
         b('before', before)
-        b('open', f'{b.address}/#pair={p.code}')
+        b.link = f'{b.address}/#pair={p.code}'
+        b('open', b.link)
         return b
     b = Browser(w, 'caio.example', port)
     b.site = Site(w, cert)

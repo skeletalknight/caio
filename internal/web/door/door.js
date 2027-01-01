@@ -146,14 +146,33 @@ async function reason(e) {
   return channel.link?.problem ? t('没能确认对面是你的电脑。请重试；还是不行，就在电脑上重新运行 caio phone，再扫一次码。', 'It could not be confirmed that this is your computer. Try again. If that does not help, run “caio phone” there again and scan the new code.') : t('连接断了，请重试。', 'The connection was lost. Try again.')
 }
 
-const paste = () => {
+const paste = (className = 'primary') => {
   const link = el('input', { type: 'text', placeholder: 'https://…/#pair=…', autocapitalize: 'off', spellcheck: false })
   link.setAttribute('autocorrect', 'off')
   return [el('small', {}, t('也可以把 caio phone 显示的链接粘贴到这里：', 'Or paste the link that “caio phone” shows:')), link, button(t('配对', 'Pair'), async () => {
     const invited = await read(link.value)
     invited ? pair(invited) : link.focus()
-  })]
+  }, className)]
 }
+
+const base64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+/** Safari has used up the code, and the app on the home screen cannot see its keys. But the passkey is the same for both, so
+ *  the owner of the phone needs no second code. */
+function again(invited, asked) {
+  show(say(t('这部手机已经用这个链接配对过。确认是你本人，就能在这里登录，不用再扫码。', 'This phone has been paired with this link before. Show that it is you, and you need not scan another code.')),
+    button(t('确认', 'Confirm'), async () => {
+      try {
+        const { rawId, response: r } = await navigator.credentials.get({ signal: AbortSignal.timeout(65000), publicKey: { challenge: bytes(asked.challenge), timeout: 60000, rpId: asked.rp, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: bytes(asked.cred), transports: ['internal'] }] } })
+        pair(invited, { id: base64(rawId), client: base64(r.clientDataJSON), auth: base64(r.authenticatorData), signature: base64(r.signature) })
+      } catch (e) {
+        console.warn(e)
+        refused(invited, t('没有确认成功，请再试一次。', 'This did not work. Try again.'))
+      }
+    }))
+}
+
+const refused = (invited, why) => show(say(why), button(t('重试', 'Try again'), () => pair(invited)), ...paste(''))
 
 let out = false
 function unpaired() {
@@ -164,21 +183,29 @@ function unpaired() {
   show(say(t('这台手机还没有配对，或已被移除。在电脑上运行 caio phone，然后用相机扫描二维码。', 'This phone is not paired, or not any more. Run “caio phone” on the computer and scan the code with the camera.')), ...paste())
 }
 
-async function pair(invited) {
+const kind = /iPhone|iPad|Android|Mac|Windows|Linux/.exec(navigator.userAgent)?.[0] || 'phone'
+
+/** passkey is what this phone has said about its owner, for a code that has been used. */
+async function pair(invited, passkey) {
   show(spin(), say(t('正在配对…', 'Pairing…')))
   const { code, computer, address } = invited
+  let open
   try {
-    await worker() // before the code is used up, in case this browser cannot keep the page
-    home = { address, computer, code, keys: await newKeys() }
-    channel = new Channel(home)
-    const r = await channel.fetch('/api/pair', { method: 'POST', body: JSON.stringify({ code, name: /iPhone|iPad|Android|Mac|Windows|Linux/.exec(navigator.userAgent)?.[0] || 'phone' }) })
-    if (!r.ok) {
-      const { error } = await r.json()
-      throw new Error(/wrong or has expired/.test(error) ? t('配对码不对或已过期。请在电脑上重新运行 caio phone。', 'The code is wrong or has expired. Run “caio phone” again on the computer.') : error)
+    if (!passkey) {
+      await worker() // before the code is used up, in case this browser cannot keep the page
+      home = { address, computer, code, keys: await newKeys() }
+      channel = new Channel(home)
     }
+    const r = await channel.fetch('/api/pair', { method: 'POST', body: JSON.stringify({ code, name: own && apple ? t(`${kind}（主屏幕）`, `${kind} (home screen)`) : kind, ...passkey }) }), d = await r.json()
+    if (d.again) return again(invited, d.again)
+    if (/wrong or has expired/.test(d.error)) return show(say(t('配对码不对或已过期。请在电脑上重新运行 caio phone，再扫一次码。', 'The code is wrong or has expired. Run “caio phone” again on the computer and scan the new code.')), ...paste())
+    if (/was not accepted|took too long/.test(d.error)) return refused(invited, t('没有确认成功，请再试一次。', 'This did not work. Try again.'))
+    if (!r.ok) throw new Error(d.error)
+    open = d.open
     // Nothing from an earlier pairing stays: its scripts could have been anybody's.
     try { localStorage.clear() } catch { /* it can be forbidden */ }
     for (const name of await caches.keys()) if (name.startsWith('caio-app-')) await caches.delete(name)
+    if (open) kept.set('open', open)
     await save(home)
     navigator.serviceWorker.controller?.postMessage({ alone: true })
     navigator.storage?.persist?.()
@@ -206,8 +233,17 @@ function install(invited) {
   const copy = button(t('复制链接，粘贴进去', 'copy the link and paste it there'), () => navigator.clipboard.writeText(location.href).then(() => { copy.textContent = t('已复制', 'Copied') }, () => {}), 'inline')
   show(say(t('再做两步，就能像应用一样使用，也能收到通知：', 'Two more steps, and caio opens like an app and can notify you:')),
     el('ol', {}, step(t('点 Safari 的分享按钮，选“添加到主屏幕”', 'Tap the share button of Safari and choose “Add to Home Screen”')), step(t('10 分钟内从主屏幕打开 caio，它会自动配对', 'Open caio from the home screen within 10 minutes. It pairs by itself'))),
-    button(t('不用，就在这里打开', 'No, open it here'), () => pair(invited), ''),
+    button(t('不用，就在这里打开', 'No, open it here'), () => home ? stay(invited) : pair(invited), ''),
     el('small', {}, t('如果它没有自动配对：', 'If it does not pair by itself: '), copy))
+}
+
+/** Goes on with the computer that this phone is paired with, which has shown a new code. */
+async function stay(invited) {
+  show(spin(), say(t('正在连接你的电脑…', 'Connecting to your computer…')))
+  channel = new Channel(home)
+  if (await channel.fetch('/api/lock').then(r => r.status, () => 0) === 401) return pair(invited) // it has been removed there
+  history.replaceState(null, '', './')
+  location.reload()
 }
 
 async function main() {
@@ -216,7 +252,7 @@ async function main() {
   if (!invited && location.hash.startsWith('#pair=')) history.replaceState(null, '', './')
   home = await load().catch(() => null)
   if (invited && !(home && home.code === invited.code && same(home.computer, invited.computer))) {
-    if (apple && !own && !home) return install(invited)
+    if (apple && !own && (!home || same(home.computer, invited.computer))) return install(invited)
     // The app on the home screen of an iPhone opens only what the user has put there with the steps above.
     return navigator.standalone && !home ? pair(invited) : sure(invited)
   }

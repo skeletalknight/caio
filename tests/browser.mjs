@@ -48,6 +48,11 @@ const commands = {
   /** Runs a script in every page before its own ones. */
   before: source => call('Page.addScriptToEvaluateOnNewDocument', { source }),
   js: evaluate,
+  /** Forgets all that a site has kept, except the passkeys: what another app on the same phone starts with. */
+  async forget(site) {
+    await call('Page.navigate', { url: 'about:blank' })
+    await call('Storage.clearDataForOrigin', { origin: new URL(site).origin, storageTypes: 'all' })
+  },
   /** Taps the button with this text, where a finger would. */
   async tap(text) {
     const at = await evaluate(`(() => { const el = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)

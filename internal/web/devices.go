@@ -35,6 +35,8 @@ type Device struct {
 	// The passkey that unlocks the page on it; see lock.
 	Cred string `json:"cred,omitempty"`
 	Key  string `json:"key,omitempty"`
+	// Code is the hash of the code it was paired with; see again.
+	Code string `json:"code,omitempty"`
 }
 
 // devices is the list in a file, which the page and the command line both change.
@@ -128,6 +130,17 @@ func (d *devices) known(peer []byte) (Device, bool) {
 	return d.look(func(v Device) bool { return v.Peer != "" && v.Peer == want })
 }
 
+// paired returns a device that has used this code and has a passkey.
+func (d *devices) paired(code string) (Device, bool) {
+	want := []byte(usedCode(code))
+	for _, v := range d.all() {
+		if v.Key != "" && subtle.ConstantTimeCompare([]byte(v.Code), want) == 1 {
+			return v, true
+		}
+	}
+	return Device{}, false
+}
+
 func (d *devices) look(right func(Device) bool) (Device, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -167,6 +180,8 @@ func (d *devices) change(id string, edit func(*Device) error) error {
 	})
 }
 
+// remove takes a device from the list, and with it the other ones that have come in with its passkey: they are on the same
+// phone, and somebody who has lost that must not have to think of it.
 func (d *devices) remove(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -175,7 +190,8 @@ func (d *devices) remove(id string) error {
 		if i < 0 {
 			return errNotPaired
 		}
-		d.list = slices.Delete(d.list, i, i+1)
+		gone := d.list[i]
+		d.list = slices.DeleteFunc(d.list, func(v Device) bool { return v.ID == id || gone.Key != "" && v.Key == gone.Key })
 		return nil
 	})
 }
@@ -198,7 +214,7 @@ func (d *devices) all() []Device {
 func Paired() []Device {
 	list := append([]Device{}, loadDevices().all()...)
 	for i := range list {
-		list[i].Hash, list[i].Peer, list[i].Push, list[i].Cred = "", "", nil, ""
+		list[i].Hash, list[i].Peer, list[i].Push, list[i].Cred, list[i].Code = "", "", nil, "", ""
 		if list[i].Key != "" {
 			list[i].Key = "yes"
 		}
@@ -209,9 +225,10 @@ func Paired() []Device {
 // Remove takes the access from a device. A page that is being served notices it within seconds.
 func Remove(id string) error { return loadDevices().remove(id) }
 
-// add pairs a new device and returns its token, which is not stored. One with a key needs none.
-func (d *devices) add(name string, peer []byte) (v Device, token string, err error) {
-	v = Device{ID: secret()[:12], Name: model.Line(name, 60), Added: time.Now(), Seen: time.Now()}
+// add pairs a new device and returns its token, which is not stored. One with a key needs none. If it has come in with the
+// passkey of another one, it goes on with that.
+func (d *devices) add(name, code string, peer []byte, first Device) (v Device, token string, err error) {
+	v = Device{ID: secret()[:12], Name: model.Line(name, 60), Added: time.Now(), Seen: time.Now(), Cred: first.Cred, Key: first.Key, Code: usedCode(code)}
 	if peer != nil {
 		v.Peer = b64.EncodeToString(peer)
 	} else {
@@ -248,6 +265,8 @@ func Invite() (string, error) {
 	return code, config.WriteFile(invitationPath(), raw)
 }
 
+func usedCode(code string) string { return hash(strings.TrimSpace(code)) }
+
 var inviting sync.Mutex
 
 // accept uses up an invitation if the code is right.
@@ -259,7 +278,7 @@ func accept(code string) error {
 	if err == nil {
 		err = json.Unmarshal(raw, &v)
 	}
-	if err != nil || time.Now().After(v.Until) || subtle.ConstantTimeCompare([]byte(v.Hash), []byte(hash(strings.TrimSpace(code)))) != 1 {
+	if err != nil || time.Now().After(v.Until) || subtle.ConstantTimeCompare([]byte(v.Hash), []byte(usedCode(code))) != 1 {
 		return errors.New("the pairing code is wrong or has expired")
 	}
 	return os.Remove(invitationPath())
