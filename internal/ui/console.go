@@ -190,16 +190,25 @@ func (m *sidebar) files(at, dir string) tea.Cmd {
 	if !strings.HasPrefix(dir, "/") {
 		dir = m.home("")
 	}
-	program, name := "xdg-open", tr("文件管理器", "the file manager")
-	if runtime.GOOS == "darwin" {
-		program, name = "open", tr("访达", "Finder")
+	c, name := exec.Command("xdg-open", dir), tr("文件管理器", "the file manager")
+	windows := os.Getenv("WSL_DISTRO_NAME") != ""
+	switch {
+	case windows: // the Explorer does not know the paths of Linux, but the directory it is started in
+		c = exec.Command("explorer.exe", ".")
+		c.Dir = dir
+	case runtime.GOOS == "darwin":
+		c, name = exec.Command("open", dir), tr("访达", "Finder")
 	}
 	return m.do("", fmt.Sprintf(tr("已在%s中打开 %s", "Opened in %s: %s"), name, briefDir(dir, m.home(""))), func() error {
 		if _, err := os.Stat(dir); err != nil {
 			return fmt.Errorf("directory %s does not exist", dir)
 		}
-		if out, err := exec.Command(program, dir).CombinedOutput(); err != nil {
-			return fmt.Errorf("%s: %v %s", program, err, strings.TrimSpace(string(out)))
+		out, err := c.CombinedOutput()
+		if _, ended := errors.AsType[*exec.ExitError](err); ended && windows {
+			return nil // the Explorer never reports success
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %v %s", c.Args[0], err, strings.TrimSpace(string(out)))
 		}
 		return nil
 	})

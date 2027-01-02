@@ -574,6 +574,33 @@ def test_file_manager(w):
     assert w.typed(A) == '', w.typed(A)
 
 
+def test_file_manager_at_once(w):
+    """The directory of a shell that has just opened is known, also on a slow computer."""
+    os.makedirs(f'{w.home}/code')
+    w.history(A, '第一个', cwd=f'{w.home}/code')
+    w.start()
+    slow_tmux(w, 'list-panes -s', before='sleep 1')
+    w.key('End', 'c')
+    until(lambda: w.console(), 'the shell does not open')
+    w.key('M-e')
+    until(lambda: os.path.exists(f'{w.home}/open-calls'), 'nothing opens')
+    assert open(f'{w.home}/open-calls').read() == f'{w.home}/code\n', open(f'{w.home}/open-calls').read()
+
+
+def test_file_manager_of_windows(w):
+    """In WSL the directory opens in the Explorer, which always ends with an error and knows no path of Linux."""
+    os.makedirs(f'{w.home}/code/有 空格')
+    w.history(A, '第一个', cwd=f'{w.home}/code/有 空格')
+    stub(f'{w.home}/bin/explorer.exe', f'echo "$@" in "$PWD" >> {w.home}/explorer-calls; exit 1')
+    w.env['WSL_DISTRO_NAME'] = 'Ubuntu'
+    w.start()
+    w.key('End', 'e')
+    until(lambda: os.path.exists(f'{w.home}/explorer-calls'), 'the Explorer does not open')
+    assert open(f'{w.home}/explorer-calls').read() == f'. in {w.home}/code/有 空格\n', open(f'{w.home}/explorer-calls').read()
+    w.wait('no error', w.words, '已在文件管理器中打开')
+    assert not os.path.exists(f'{w.home}/open-calls')
+
+
 def test_keys_during_the_opening(w):
     """Nobody has to wait for the animation: keys count while it runs."""
     w.history(A, '第一个')

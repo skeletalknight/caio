@@ -76,7 +76,11 @@ func (m *sidebar) carryOut(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+f12":
 		return m.closeConsole()
 	case "ctrl+f7":
-		return m.files(m.win.consolePlace())
+		st, err := m.window.state() // not m.win: the shell can have opened a moment ago
+		if err != nil {
+			return m.fail(err)
+		}
+		return m.files(st.consolePlace())
 	case "ctrl+f8", "ctrl+f9":
 		return m.files(m.placeOf(k.String() == "ctrl+f9"))
 	case "shift+f12":
