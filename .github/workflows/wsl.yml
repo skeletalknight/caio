@@ -1,0 +1,56 @@
+name: WSL
+# Runs the tests inside WSL 2 on Windows. Started by hand before a release: GitHub does not promise that WSL 2 works on its
+# machines, and now and then one hangs.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  WSL_UTF8: 1
+  DISTRO: Ubuntu-24.04
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Install WSL
+        run: .github/wsl/install.ps1
+      - name: Install the tools for the tests
+        run: |
+          wsl -d $env:DISTRO -u root --exec bash .github/wsl/setup.sh $env:GITHUB_REPOSITORY $env:GITHUB_SHA
+          exit $LASTEXITCODE
+      - name: Test
+        run: |
+          wsl -d $env:DISTRO -u tester --cd '~' --exec bash -lc "cd caio && make check build && python3 -B tests/run.py ${{ matrix.part }}"
+          exit $LASTEXITCODE
+
+  session:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Install WSL
+        run: .github/wsl/install.ps1
+      - name: Install tmux
+        run: |
+          wsl -d $env:DISTRO -u root --exec bash -c "useradd -m -s /bin/bash tester; apt-get update -qq; apt-get install -y -qq tmux curl >/dev/null; tmux -V"
+          exit $LASTEXITCODE
+      - name: Install the release as the README says
+        run: |
+          wsl -d $env:DISTRO -u tester --cd '~' --exec bash -lc "curl -fsSL https://raw.githubusercontent.com/skeletalknight/caio/main/install.sh | sh && ~/.local/bin/caio version"
+          exit $LASTEXITCODE
+      - name: A session stays when the window is closed
+        run: .github/wsl/session.ps1
