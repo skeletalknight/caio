@@ -2,7 +2,7 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.1.1] - 2027-01-02
 
 - 修复：手机直接连到能识别语音的那台电脑时，没有语音输入的按钮。
 
@@ -23,5 +23,5 @@
 - `caio speech` 让自己的电脑用 whisper.cpp 识别手机上说的话，录音不离开自己的机器。
 - 支持 macOS 和 Linux，tmux 3.3 到 3.8，深色和浅色终端，中文和英文界面。
 
-[未发布]: https://github.com/skeletalknight/caio/compare/v0.1.0...main
+[0.1.1]: https://github.com/skeletalknight/caio/releases/tag/v0.1.1
 [0.1.0]: https://github.com/skeletalknight/caio/releases/tag/v0.1.0
