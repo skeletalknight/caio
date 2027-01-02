@@ -9,7 +9,7 @@ import { toast } from './pieces.js'
 const longest = 120 // seconds
 const bars = 28
 
-/** The machine that listens: the one the text is for if it can, or else any. */
+/** The machine that listens: the one the text is for if it can, or else any. The computer of the page has an empty name. */
 const listener = m => machine(m)?.online && machine(m).speech ? m : state.machines.find(v => v.online && v.speech)?.name
 const possible = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 
@@ -22,7 +22,7 @@ export function microphone(field, row, about = () => ({ place: search })) {
   const button = h('button', { class: 'round mic', 'aria-label': t('语音输入', 'Dictate'), onpointerdown: e => e.preventDefault(), onclick: () => listen() }, icon('mic'))
   let end = null, gone = false // end stops what is going on, which lasts from the tap until the text is there
   const update = () => {
-    button.hidden = !possible() || !listener(about().m)
+    button.hidden = !possible() || listener(about().m) === undefined
     if (!end && !gone && about().place?.sound) recognise(panel(), about().place)
   }
 
@@ -114,7 +114,7 @@ export function microphone(field, row, about = () => ({ place: search })) {
       try {
         while (!state.loaded && !left) await wait(300) // right after unlocking no machine is known
         const m = listener(about().m)
-        if (!m) throw Object.assign(new Error('this machine does not recognise speech'), { data: {} })
+        if (m === undefined) throw Object.assign(new Error('this machine does not recognise speech'), { data: {} })
         const audio = plain64(await place.sound.arrayBuffer())
         const { text } = await api('/api/speech', { m, audio, hint: about().hint, lang: navigator.language }, { timeout: 110e3 })
         if (left) return

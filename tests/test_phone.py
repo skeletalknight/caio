@@ -623,6 +623,31 @@ def test_relay_phone_voice_and_files(w):
         b.close()
 
 
+@also_sealed
+def test_relay_phone_voice_on_its_own_computer(w):
+    """The computer that provides the page can recognise speech as well. It has no name there, as the only one."""
+    if not (Browser.CHROME and shutil.which('node')):
+        return
+    hub = w.at('hub')
+    boxed(w, 'hub')
+    w.history(B, '看图', far='hub')
+    w.settings('hub', speech=f'echo 说给这台电脑; wc -c < "$1" > {hub}/heard; true')
+    b = opened_page(w)
+    try:
+        b.wait('看图')
+        until(lambda: b('js', "!!document.querySelector('.find .mic:not([hidden])')"), 'there is no microphone in the list', 15)
+        b.enter('看图')
+        until(lambda: b('press', '语音输入'), 'there is no microphone', 10)
+        b.wait('0:01')
+        b('press', '完成')
+        text = lambda: b('js', "document.querySelector('textarea').value")
+        until(lambda: text() == '说给这台电脑', text, 15)
+        assert int(open(f'{hub}/heard').read()) > 1000
+        assert not b('problems')
+    finally:
+        b.close()
+
+
 def test_relay_phone_pairing_while_it_connects(w):
     """An answer from before the pairing that arrives after it does not count."""
     if not (Browser.CHROME and shutil.which('node')):
