@@ -260,19 +260,22 @@ def test_ended_at_once(w):
     """A CLI that ends before it has ever been in the list can be started again right away."""
     w.history(A, '开不起来')
     w.start()
-    real = open(f'{w.home}/bin/claude').read()
+    real, ended = f'{w.home}/bin/claude', f'{w.home}/ended'
+    os.rename(real, f'{real}-real')
     for _ in range(4):  # the list looks once a second, so this does not always happen in between
-        stub(f'{w.home}/bin/claude', 'sleep 0.1')
+        stub(real, f'sleep 0.1; touch {ended}')
         w.key('Home', 'Enter')
+        until(lambda: os.path.exists(ended), 'it was not started')  # the message of the time before can still be there
         w.wait('closed', w.right, '会话已结束')
-        with open(f'{w.home}/bin/claude', 'w') as f:
-            f.write(real)
+        os.remove(ended)
+        os.remove(real), os.link(f'{real}-real', real)  # not written over, as a shell reads its script while it runs
         w.key('M-l', 'Enter', pause=0.05)
         w.wait('started again', w.right, 'stand-in aaaaaaaa')
         w.tmux('kill-session', '-t', f'={next(s["host"] for s in w.ls() if s.get("host"))}', sock='r')
         w.wait('closed again', w.right, '会话已结束')
         w.key('M-l')
         w.wait('in the history', w.left, '▾ work')
+        os.remove(real)
 
 
 def test_no_terminal_for_a_moment(w):
