@@ -6,6 +6,7 @@
 
 - Windows 上可以在 WSL 2 里使用（实验性），`⌥E` 用 Windows 的资源管理器打开目录。
 - 修复：随手终端刚打开时马上按 `⌥E`，打开的是主目录。
+- 修复：终端会报告底色时（例如 Windows Terminal），Codex 的输入框没有横线，手机发消息时提示“会话没有接收文字”。
 - 修复：Linux 上 `PATH` 很长时，`caio phone --autostart on` 报错 `command too long`。在 WSL 里配对手机时不再问是否自动连接，因为 Windows 启动后不会自己启动 WSL。
 
 ## [0.1.1] - 2027-01-02

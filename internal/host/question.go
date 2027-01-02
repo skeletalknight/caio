@@ -51,8 +51,12 @@ func (p drawn) read() Screen {
 	for i, line := range lines {
 		bare[i] = model.StripStyle(line)
 	}
+	text := strings.Join(lines, "\n")
 	var box int
-	if s.Draft, box = draft(model.PlainLines(strings.Join(lines, "\n")), bare); box < 0 { // while a CLI asks something, there is no prompt box
+	if s.Draft, box = draft(model.PlainLines(text), bare); box < 0 && p.cli == model.Codex {
+		s.Draft, box = shaded(model.UndimmedLines(text), bare, model.Backgrounds(text))
+	}
+	if box < 0 { // while a CLI asks something, there is no prompt box
 		s.Question = p.question(bare)
 	} else if s.Ready = true; p.cli == model.Agy {
 		s.Draft = strings.TrimSpace(attached(bare[:box-1]) + " " + s.Draft)
@@ -378,7 +382,7 @@ func (p drawn) begin(lines []string) (top int, cut bool) {
 	return top, top > 0 || !p.whole
 }
 
-// draft finds the prompt box, which all three CLIs draw between two rules, and returns what has been typed into it. lines
+// draft finds the prompt box, which all three CLIs can draw between two rules, and returns what has been typed into it. lines
 // are without what is dim or gray, such as the suggestion in an empty box. box is its first line, or -1.
 func draft(lines, bare []string) (text string, box int) {
 	longest := 0
@@ -410,6 +414,35 @@ func draft(lines, bare []string) (text string, box int) {
 		return strings.TrimSpace(strings.Join(typed, "\n")), i
 	}
 	return "", -1
+}
+
+// shaded does the same for Codex on a terminal that tells its background. Then the box has no rules but a background of its
+// own, which begins with an empty line. Menus have it as well, but begin with a title, and so do messages of the past, but
+// below those the conversation goes on at the edge. Below the box are only hints, which are indented.
+func shaded(lines, bare, behind []string) (text string, box int) {
+	end := len(bare)
+	for end > 0 && behind[end-1] == "" {
+		if end--; strings.TrimLeft(bare[end], " ") != "" && bare[end][0] != ' ' {
+			return "", -1
+		}
+	}
+	top := end
+	for top > 0 && behind[top-1] != "" && behind[top-1] == behind[end-1] {
+		top--
+	}
+	// At the edge of the screen it may be the rest of something longer.
+	if box = top + 1; top == 0 || box >= end || strings.TrimSpace(bare[top]) != "" {
+		return "", -1
+	}
+	if m := boxLine.FindStringSubmatch(bare[box]); m == nil || m[1] != "›" {
+		return "", -1
+	}
+	typed := []string{strings.TrimPrefix(strings.TrimSpace(lines[box]), "›")}
+	typed = append(typed, lines[box+1:end]...)
+	for i := range typed {
+		typed[i] = strings.TrimSpace(typed[i])
+	}
+	return strings.TrimSpace(strings.Join(typed, "\n")), box
 }
 
 // attached tells of pictures that wait to be sent. agy shows them above its prompt box, which stays empty. Below them may be

@@ -15,7 +15,12 @@ func StripStyle(s string) string { return sequence.ReplaceAllString(s, "") }
 
 // PlainLines returns the lines of a screen without what is dim or gray, which is how CLIs draw what is only a hint. A
 // style lasts until it is changed, also over the end of a line.
-func PlainLines(screen string) []string {
+func PlainLines(screen string) []string { return plainLines(screen, true) }
+
+// UndimmedLines only leaves out what is dim, for a part that is drawn in colours of its own, where text can be gray as well.
+func UndimmedLines(screen string) []string { return plainLines(screen, false) }
+
+func plainLines(screen string, grayToo bool) []string {
 	var b strings.Builder
 	dim, gray, reverse := false, false, false
 	under := "" // the character below a cursor that the CLI draws itself
@@ -23,7 +28,7 @@ func PlainLines(screen string) []string {
 		if text == "" {
 			return
 		}
-		hint := dim || gray
+		hint := dim || gray && grayToo
 		// The cursor stands on the first letter of a hint in an empty box. That letter is a part of the hint.
 		if hint && text[0] != '\n' && text[0] != ' ' {
 			under = ""
@@ -92,4 +97,62 @@ func PlainLines(screen string) []string {
 	write(screen[at:])
 	b.WriteString(under)
 	return strings.Split(b.String(), "\n")
+}
+
+// Backgrounds returns the background colour with which each line of a screen begins, or "" for that of the terminal.
+func Backgrounds(screen string) []string {
+	var list []string
+	now, begun := "", false // whether the line has one already
+	write := func(text string) {
+		for i, part := range strings.Split(text, "\n") {
+			if i > 0 {
+				if !begun {
+					list = append(list, now)
+				}
+				begun = false
+			}
+			if part != "" && !begun {
+				list, begun = append(list, now), true
+			}
+		}
+	}
+	at := 0
+	for _, m := range sequence.FindAllStringIndex(screen, -1) {
+		write(screen[at:m[0]])
+		at = m[1]
+		if code := screen[m[0]:m[1]]; strings.HasPrefix(code, "\x1b[") && strings.HasSuffix(code, "m") {
+			now = background(now, strings.FieldsFunc(code[2:len(code)-1], func(r rune) bool { return r == ';' || r == ':' }))
+		}
+	}
+	write(screen[at:])
+	if !begun {
+		list = append(list, now)
+	}
+	return list
+}
+
+// background is the colour after a style has been set.
+func background(now string, p []string) string {
+	if len(p) == 0 {
+		return ""
+	}
+	for i := 0; i < len(p); i++ {
+		n, _ := strconv.Atoi(p[i])
+		switch {
+		case n == 38 || n == 48 || n == 58: // a colour in several numbers
+			end := min(i+3, len(p))
+			if i+1 < len(p) && p[i+1] == "2" {
+				end = min(i+5, len(p))
+			}
+			if n == 48 {
+				now = strings.Join(p[i:end], ";")
+			}
+			i = end - 1
+		case n == 0 || n == 49:
+			now = ""
+		case n >= 40 && n <= 47 || n >= 100 && n <= 107:
+			now = p[i]
+		}
+	}
+	return now
 }

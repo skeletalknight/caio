@@ -1066,6 +1066,39 @@ def test_relay_phone_agy(w):
     assert os.path.exists(f'{work}/yes') and not os.path.exists(f'{work}/no')
 
 
+def test_relay_phone_codex(w):
+    """On a terminal that tells its colours, Codex draws its prompt box without rules, on a background of its own. Questions and
+    the messages of the past have the same one."""
+    stub(f'{w.at("hub")}/bin/codex', f'exec {sys.executable} {os.path.dirname(os.path.abspath(__file__))}/standin_codex.py "$@"')
+    w.settings('hub', commands={'codex': f'{w.at("hub")}/bin/codex'})
+    share(w)
+    p = Phone(w).pair()
+    until(lambda: any(m['online'] and m['name'] == '' for m in p.sessions().get('machines', [])), 'the machine is not there')
+    for look in 'dark', 'light':
+        work = f'{w.at("hub")}/work/{look}'
+        os.makedirs(work)
+        open(f'{work}/.{look}', 'w').close()
+        heard = lambda: open(f'{work}/heard').read().split('\0')[:-1] if os.path.exists(f'{work}/heard') else []
+        s = {'m': '', 'h': p.api('/api/open', {'m': '', 'once': look, 'cli': 'codex', 'dir': work})['host']}
+        until(lambda: p.screen(s).get('ready') and not p.screen(s).get('draft'), lambda: p.screen(s))
+        p.act(s, text='你好')
+        p.act(s, text='两行\n› 第二行')
+        assert heard() == ['你好', '两行\n› 第二行'], heard()
+        subprocess.run(['tmux', '-u', '-L', 'r', 'set-buffer', '电脑上的', ';', 'paste-buffer', '-p', '-t', f'={s["h"]}:'], env={**w.env, 'TMUX_TMPDIR': w.at('hub') + '/tmux'}, check=True)
+        until(lambda: p.screen(s).get('draft') == '电脑上的', lambda: p.screen(s))
+        assert p.act(s, 409, text='别的')['error'] == 'there is unsent text in the prompt box'
+        p.act(s, text='，一起', join=True)
+        assert heard()[2:] == ['电脑上的，一起'], heard()
+        for name, choice in ('yes', 0), ('no', 2):
+            p.act(s, text=f'touch {name}')
+            q = p.question(s, f'touch {name}')
+            assert q['text'].startswith('Would you like to run') and not q.get('cut') and len(q['choices']) == 3, q
+            assert p.act(s, 409, text='别的')['error'] == 'the session asks a question, answer it first'
+            p.act(s, choice=choice, mark=q['mark'])
+            until(lambda: p.screen(s).get('ready'), lambda: p.screen(s))
+        assert os.path.exists(f'{work}/yes') and not os.path.exists(f'{work}/no') and len(heard()) == 5, heard()
+
+
 @also_sealed
 def test_relay_phone_hidden_characters(w):
     """What cannot be seen in a command is written out, and does not keep the question from being answered."""
