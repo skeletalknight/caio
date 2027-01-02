@@ -1,9 +1,7 @@
 name: Page
-# Publishes the small page through which phones reach a computer, see docs/ai/2701011510-sealed-phones.md.
-on:
-  release:
-    types: [published]
-  workflow_dispatch:
+# Publishes the small page through which phones reach a computer, see docs/ai/2701011510-sealed-phones.md. Started by hand, and
+# only from main: GitHub lets no other branch or tag change a page that holds the keys of phones.
+on: workflow_dispatch
 
 permissions:
   contents: read

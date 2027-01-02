@@ -10,7 +10,9 @@
 6. 界面有明显变化时，运行 `scripts/pictures.py` 重拍 README 里的动图（约十分钟），并在 Safari 里看一遍播放是否流畅。
 7. 在 `CHANGELOG.md` 里把“未发布”改成版本号和日期。
 8. `make release VERSION=v1.0.0`，检查 `dist/release` 里的压缩包能安装和运行。
-9. 打标签并推送：`git tag v1.0.0 && git push origin v1.0.0`。GitHub Actions 会重新构建，并创建一个草稿 release，检查后手动发布。发布后，另一个工作流把公开的小网页更新到 GitHub Pages。
+9. 打标签并推送：`git tag v1.0.0 && git push origin v1.0.0`。GitHub Actions 会重新构建，并创建一个草稿 release，检查后手动发布。
+10. 改过 `internal/web/door` 时，更新公开的小网页：`gh workflow run page.yml`。它只能从 `main` 运行，从标签运行会被 GitHub 拒绝，这道限制不要放宽。完成后用 `dist/caio page <目录>` 与线上的文件比较。
+11. 在 Mac 和 Linux 上各用 README 里的命令装一次：`curl … | HOME=$(mktemp -d) sh`，不影响正在用的那份。
 
 一个压缩包包含四种系统的程序，因为在 Mac 上添加 Linux 服务器时，要上传对应的那一个。
 
@@ -24,5 +26,5 @@
 - [x] 在仓库设置的 Pages 里把来源选为 GitHub Actions，运行一次 Page 工作流，并确认地址与 `internal/config/config.go` 里的 `DefaultPage` 一致。**这个地址以后不能再改**：手机的配对属于这个地址，改了所有人都要重新配对。已定为 `https://skeletalknight.github.io/caio`（D88）。同一个账号的所有 Pages 网页算作一个来源，别的网页有漏洞时，也能动用手机里的密钥，所以这个账号下不要再放不可信的网页。账号要开两步验证。
 - [x] 仓库先设为私有，等 CI 和发布的工作流都通过，再公开。私有时 README 里的安装命令和 Pages 都用不了。2027-01-01 都已通过，用测试标签打的包在 Mac 和 Linux 上能安装运行。
 - [x] 公开之前，把私有仓库里的几个提交合并成一个（D89）。
-- [ ] 发布 `v0.1.0` 后，在一台干净的 Mac 和 Linux 上运行 README 里的安装命令。
+- [x] 发布 `v0.1.0` 后，在 Mac 和 Linux 上运行 README 里的安装命令。2027-01-02 都装在空的主目录里试过。
 - [ ] 有 Homebrew tap 时，把 `dist/release/caio.rb` 放进去。
