@@ -20,9 +20,9 @@
 - [ ] 由人工确认 `README.md`、`README.zh-CN.md` 和 `docs/spec.md`。徽章在仓库公开后才显示正常。
 - [x] 仓库名 `caio`，全称 CLI Agents in One，`go.mod` 里的模块路径与它一致（D88）。建仓库时不要用别的名字。
 - [x] 不公开提交历史（D89）。用 `scripts/publish-tree.sh <目录>` 导出一份只有一个提交的仓库，在那里设好公开用的姓名和邮箱再提交。
-- [ ] 在仓库设置里开启 private vulnerability reporting。
-- [ ] 在仓库设置的 Pages 里把来源选为 GitHub Actions，运行一次 Page 工作流，并确认地址与 `internal/config/config.go` 里的 `DefaultPage` 一致。**这个地址以后不能再改**：手机的配对属于这个地址，改了所有人都要重新配对。已定为 `https://skeletalknight.github.io/caio`（D88）。同一个账号的所有 Pages 网页算作一个来源，别的网页有漏洞时，也能动用手机里的密钥，所以这个账号下不要再放不可信的网页。账号要开两步验证。
+- [x] 在仓库设置里开启 private vulnerability reporting。
+- [x] 在仓库设置的 Pages 里把来源选为 GitHub Actions，运行一次 Page 工作流，并确认地址与 `internal/config/config.go` 里的 `DefaultPage` 一致。**这个地址以后不能再改**：手机的配对属于这个地址，改了所有人都要重新配对。已定为 `https://skeletalknight.github.io/caio`（D88）。同一个账号的所有 Pages 网页算作一个来源，别的网页有漏洞时，也能动用手机里的密钥，所以这个账号下不要再放不可信的网页。账号要开两步验证。
 - [x] 仓库先设为私有，等 CI 和发布的工作流都通过，再公开。私有时 README 里的安装命令和 Pages 都用不了。2027-01-01 都已通过，用测试标签打的包在 Mac 和 Linux 上能安装运行。
-- [ ] 公开之前，把私有仓库里的几个提交合并成一个（D89）。
+- [x] 公开之前，把私有仓库里的几个提交合并成一个（D89）。
 - [ ] 发布 `v0.1.0` 后，在一台干净的 Mac 和 Linux 上运行 README 里的安装命令。
 - [ ] 有 Homebrew tap 时，把 `dist/release/caio.rb` 放进去。

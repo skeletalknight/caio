@@ -2,7 +2,7 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.1.0] - 2027-01-02
 
 第一个公开版本。
 
@@ -13,9 +13,10 @@
 - 服务器通过 SSH 加入，只需要 tmux；没有公网地址的机器可以主动共享到服务器。
 - 手机网页：进度、回复、批准、通知、语音输入、图片和文件，浅色和深色外观，用配对加 Face ID 保护。
 - 手机到电脑端到端加密（Noise IK），中间的服务器只转发，看不到内容，也操作不了。
+- 在 Safari 里配对过后，添加到主屏幕的应用用面容 ID 就能登录，不用再配对一次。
 - 电脑重启后自动连接，接通电源时不睡眠，两项都由用户选择。
 - 在手机上打开 agent 做的图片、PDF 和文档；Claude 和 Codex 做好后会主动展示。
 - `caio speech` 让自己的电脑用 whisper.cpp 识别手机上说的话，录音不离开自己的机器。
 - 支持 macOS 和 Linux，tmux 3.3 到 3.8，深色和浅色终端，中文和英文界面。
 
-[未发布]: https://github.com/skeletalknight/caio/commits/main
+[0.1.0]: https://github.com/skeletalknight/caio/releases/tag/v0.1.0
