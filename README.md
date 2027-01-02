@@ -120,6 +120,8 @@ curl -fsSL https://raw.githubusercontent.com/skeletalknight/caio/main/install.sh
 
 It needs macOS or Linux, tmux 3.3 or newer (`brew install tmux`, `sudo apt install tmux`) and at least one of the three CLIs. It installs to `~/.local`, and the same command updates it.
 
+On Windows it runs inside WSL 2, which is experimental: run `wsl --install` in PowerShell, then install tmux, the CLIs and caio in the Ubuntu that it sets up.
+
 ```sh
 caio                   # open the window
 caio .                 # open it to start a session in this directory
@@ -166,7 +168,8 @@ One rule: **with `⌥` (`Alt` on Linux) you talk to caio, without it to the CLI.
 ## What to expect
 
 - This is an early version. caio learns what a session is doing from the records and the screens of the CLIs, which can change with any update of theirs; `caio doctor` says which versions it was last checked with.
-- It does not create git worktrees for parallel tasks, and it does not run on Windows.
+- It does not create git worktrees for parallel tasks.
+- On Windows there is only the way through WSL 2. The tests pass there, but nobody has used it on an everyday Windows computer yet.
 
 Bugs and ideas are welcome as [issues](https://github.com/skeletalknight/caio/issues). [CONTRIBUTING](CONTRIBUTING.md) (Chinese) tells how it is built and tested, and the [changelog](CHANGELOG.md) (Chinese) what is new.
 

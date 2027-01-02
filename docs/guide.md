@@ -88,6 +88,13 @@ caio share rm my-server
 
 这台机器主动连到 `my-server` 并保持连接。能使用 `my-server` 的电脑和手机，就能使用它，以及它能到达的其他机器。`--watch` 由被共享的机器自己执行，中间的机器无法取消，但查看包括全部历史对话。
 
+## Windows
+
+caio 在 WSL 2 里运行，目前是实验性的。在 PowerShell 里运行 `wsl --install`，之后都在装好的 Ubuntu 里操作：安装 tmux、CLI 和 caio，再运行 `caio`。CLI 要装在 Ubuntu 里，caio 看不到直接装在 Windows 上的那份的会话。
+
+- 关掉窗口后，会话继续运行：只要有从窗口里打开的会话，WSL 就不会停。全部结束后，WSL 几秒内就会自己停下。
+- Windows 重启后，WSL 不会自己启动，所以 `caio phone --autostart` 在这里靠不住，要先打开一次 caio，手机才连得上。
+
 ## 手机
 
 ### 先在 Wi-Fi 里试

@@ -2,7 +2,7 @@
 
 ## 每次发布
 
-1. `make check` 和 `make test` 通过，并在一台 Linux 服务器上运行过 `tests/run.py`。GitHub 上的测试用的是最新的 tmux，本机的可能旧一些：tmux 3.8 改变了按键的处理，只在那里才发现。
+1. `make check` 和 `make test` 通过，并在一台 Linux 服务器上运行过 `tests/run.py`。GitHub 上的测试用的是最新的 tmux，本机的可能旧一些：tmux 3.8 改变了按键的处理，只在那里才发现。再运行一次 Windows 的测试：`gh workflow run wsl.yml`，约六分钟。GitHub 不保证 WSL 2 在它的机器上能用，卡住时重新运行。
 2. 在 Mac 和 Linux 上各运行一次 `caio speech`，用一段录音试效果。whisper.cpp 或模型换了版本时，更新 `internal/speech/fetch.go` 里的地址和校验和。自动测试用的是替身，不会发现下载地址失效。
 3. 改过 `internal/web/door` 或 `internal/seal` 时，在 Safari 里也试一次配对：Chrome 里的自动测试发现不了 Safari 特有的问题，例如它存不住 X25519 的密钥。公开的小网页和用户电脑上的 caio 不会同时更新，所以改协议时，小网页要继续支持以前的版本。
 4. 更新页面里的 pdf.js 时，从 `pdfjs-dist` 的 `legacy/build` 取 `pdf.min.mjs` 和 `pdf.worker.min.mjs`，连同 `LICENSE` 放进 `internal/web/app/pdf`。

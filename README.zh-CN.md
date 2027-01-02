@@ -120,6 +120,8 @@ curl -fsSL https://raw.githubusercontent.com/skeletalknight/caio/main/install.sh
 
 需要 macOS 或 Linux、tmux 3.3 或更新版本（`brew install tmux`、`sudo apt install tmux`），以及三家 CLI 中的至少一个。默认装到 `~/.local`，再运行一次就是更新。
 
+Windows 上可以在 WSL 2 里使用，目前是实验性的：在 PowerShell 里运行 `wsl --install`，再到装好的 Ubuntu 里安装 tmux、CLI 和 caio。
+
 ```sh
 caio                   # 打开窗口
 caio .                 # 打开窗口，准备在当前目录新建会话
@@ -166,7 +168,8 @@ caio phone my-server --url https://caio.example.com
 ## 使用前要知道的
 
 - 这是早期版本。caio 从各家 CLI 的记录和画面判断会话的状态，CLI 更新后可能不准；`caio doctor` 会说明最近验证过的版本。
-- 它不为并行任务创建 git worktree，也不支持 Windows。
+- 它不为并行任务创建 git worktree。
+- Windows 上只能通过 WSL 2 使用。自动测试全部通过，但还没有人在日常的 Windows 电脑上用过。
 
 发现问题或有想法，欢迎提 [issue](https://github.com/skeletalknight/caio/issues)。怎么构建和测试，见[参与开发](CONTRIBUTING.md)；改了什么，见[更新记录](CHANGELOG.md)。
 

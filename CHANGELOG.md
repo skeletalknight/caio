@@ -2,6 +2,11 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+- Windows 上可以在 WSL 2 里使用（实验性），`⌥E` 用 Windows 的资源管理器打开目录。
+- 修复：随手终端刚打开时马上按 `⌥E`，打开的是主目录。
+
 ## [0.1.1] - 2027-01-02
 
 - 修复：手机直接连到能识别语音的那台电脑时，没有语音输入的按钮。
