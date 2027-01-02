@@ -118,6 +118,7 @@ def main():
             ok('a session can be renamed, and the cursor is exact behind Chinese text')
 
         # Close one from the list. The others and their processes stay when the window goes away.
+        t.key('Home')  # the renamed one can be far down
         t.wait('back to the full list', t.left, '活跃')
         t.key('Home', 'x')
         t.wait('close', t.left, 'y 确定')
