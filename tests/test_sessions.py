@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import time
 
-from world import A, B, C, CAIO, NAMED, Terminal, rows, stub, until
+from world import A, B, C, CAIO, NAMED, Terminal, rows, slow_tmux, stub, until
 
 
 def test_script_below_a_session(w):
@@ -218,12 +218,6 @@ def test_failing_cli(w):
     os.remove(f'{w.home}/bad/.fail')
     w.key('Enter')
     w.wait('started again', w.right, 'stand-in aaaaaaaa')
-
-
-def slow_tmux(w, command, before=':', after=':'):
-    """Makes one command of tmux slow, as on a busy computer."""
-    stub(f'{w.home}/bin/tmux', f"""case "$*" in *"{command}"*) {before}; out=$({shutil.which("tmux")} "$@"); s=$?; {after}; printf '%s\\n' "$out"; exit $s;; esac
-exec {shutil.which("tmux")} "$@\"""")
 
 
 def test_started_again_on_a_busy_computer(w):

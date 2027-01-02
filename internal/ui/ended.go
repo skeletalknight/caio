@@ -80,7 +80,7 @@ func (m *sidebar) explainEnd(msg endedMsg) tea.Cmd {
 	m.over = msg.key
 	// The focus stays where it is, because the user may still be typing; see welcome.Update.
 	m.welcome(endedText(), true)
-	return nil
+	return m.foldConsole()
 }
 
 func endedText() string {

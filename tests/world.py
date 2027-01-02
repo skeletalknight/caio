@@ -98,6 +98,12 @@ def stub(path, script):
     os.chmod(path, 0o755)
 
 
+def slow_tmux(w, command, before=':', after=':'):
+    """Makes one command of tmux slow, as on a busy computer."""
+    stub(f'{w.home}/bin/tmux', f"""case "$*" in *"{command}"*) {before}; out=$({shutil.which("tmux")} "$@"); s=$?; {after}; printf '%s\\n' "$out"; exit $s;; esac
+exec {shutil.which("tmux")} "$@\"""")
+
+
 class World(Terminal):
     """A home directory of its own, with a terminal and optionally a second machine."""
 

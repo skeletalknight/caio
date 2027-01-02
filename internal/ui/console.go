@@ -17,11 +17,14 @@ import (
 )
 
 // The console is a pane with a shell in the directory of a session; see host.Console. It stands below the session, which
-// stays in sight and in use. Once it is open, it stays until the user closes it, whatever happens to the list or the
-// session.
+// stays in sight and in use. It belongs to the directory: a session in another one brings the shell that the user has opened
+// there, or none, and whoever comes back finds this one again. It goes when the session ends. Hiding the list does not
+// touch it.
 
 type consoleReady struct {
 	machine, name, dir string
+	shown              string // the session on the right side when it was asked for
+	focus              bool   // the user has asked for it; otherwise it comes with its session
 	err                error
 }
 
@@ -58,16 +61,61 @@ func (m *sidebar) console(inside bool) tea.Cmd {
 	if m.win.console != "" && !m.win.consoleDead && m.win.place == placeName(at, dir) && m.window.focusConsole(m.win) == nil {
 		return m.look(false)
 	}
-	machine, leave := m.machine(at), !m.config.KeepEscape
+	return m.askConsole(at, dir, true)
+}
+
+func (m *sidebar) askConsole(at, dir string, focus bool) tea.Cmd {
+	machine, leave, shown := m.machine(at), !m.config.KeepEscape, m.shown
 	return func() tea.Msg {
 		name, err := machine.Console(dir, leave)
-		return consoleReady{at, name, dir, err}
+		return consoleReady{at, name, dir, shown, focus, err}
 	}
 }
 
+// followConsole changes the console when the right side has gone on to a session in another directory.
+func (m *sidebar) followConsole() tea.Cmd {
+	if m.shown == "" || m.shown == m.beside {
+		return nil
+	}
+	s, ok := m.find(m.shown)
+	if !ok {
+		return nil // it has just been started, and the list will tell its directory
+	}
+	m.beside = m.shown
+	if len(m.consoles) == 0 && m.win.console == "" {
+		return nil
+	}
+	st, err := m.window.state()
+	place := placeName(s.Machine, s.Dir)
+	switch {
+	case err != nil, st.console != "" && !st.consoleDead && st.place == place:
+		return nil
+	case m.consoles[place]:
+		return m.askConsole(s.Machine, s.Dir, false) // which then takes the place of the one that is there
+	case st.console != "":
+		m.window.closeConsole(st)
+		return m.look(false)
+	}
+	return nil
+}
+
 func (m *sidebar) showConsole(msg consoleReady) tea.Cmd {
+	place := placeName(msg.machine, msg.dir)
+	if msg.shown != m.shown { // the user has gone on to another session meanwhile
+		if s, ok := m.find(m.shown); !ok || placeName(s.Machine, s.Dir) != place {
+			if msg.focus && msg.err == nil {
+				m.consoles[place], m.beside = true, "" // it is there when they come back
+			}
+			return nil
+		}
+		msg.focus = false
+	}
 	if msg.err != nil {
-		return m.fail(msg.err)
+		delete(m.consoles, place)
+		if st, err := m.window.state(); err == nil && st.console != "" && st.place != place && !msg.focus {
+			m.window.closeConsole(st) // it belongs to the session that was there before
+		}
+		return tea.Batch(m.look(false), m.fail(msg.err))
 	}
 	// A view of its own, or this would end the terminal of the session.
 	c, err := m.machine(msg.machine).Attach(m.window.id+"c", model.Session{Machine: msg.machine, Host: msg.name})
@@ -80,19 +128,28 @@ func (m *sidebar) showConsole(msg consoleReady) tea.Cmd {
 		return m.fail(err)
 	}
 	rows := cmp.Or(m.consoleRows, st.height*2/5)
-	if err := m.window.openConsole(st, c, placeName(msg.machine, msg.dir), max(3, min(rows, st.height-8))); err != nil {
+	if err := m.window.openConsole(st, c, place, max(3, min(rows, st.height-8)), msg.focus); err != nil {
 		return m.fail(err)
 	}
-	m.consoleSince = time.Now()
+	m.consoleSince, m.consoles[place] = time.Now(), true
 	return m.look(false)
 }
 
-// closeConsole hides the shell, which goes on.
+// closeConsole hides the shell, which goes on, until the user asks for it again.
 func (m *sidebar) closeConsole() tea.Cmd {
 	if st, err := m.window.state(); err == nil && st.console != "" {
+		delete(m.consoles, st.place)
 		m.window.closeConsole(st)
 	}
 	return m.look(false)
+}
+
+// foldConsole hides the shell after its session has ended, unless the user is typing in it: the rest would go elsewhere.
+func (m *sidebar) foldConsole() tea.Cmd {
+	if st, err := m.window.state(); err != nil || st.console == "" || st.consoleActive {
+		return nil
+	}
+	return m.closeConsole()
 }
 
 // consoleEnded follows the end of what the pane runs: the shell itself, its connection, or only this look at it.
@@ -100,6 +157,7 @@ func (m *sidebar) consoleEnded() tea.Cmd {
 	machine, _ := m.win.consolePlace()
 	status := m.win.consoleStatus
 	m.window.closeConsole(m.win)
+	delete(m.consoles, m.win.place)
 	m.win.console = ""
 	switch {
 	case status == 0:

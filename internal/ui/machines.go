@@ -43,7 +43,7 @@ func (m *sidebar) presentKey(key string) string {
 
 // follow keeps to the machines the user has to do with when they are reached on another way.
 func (m *sidebar) follow() {
-	for _, key := range []*string{&m.shown, &m.last, &m.lost, &m.selected, &m.arriving, &m.closed, &m.over} {
+	for _, key := range []*string{&m.shown, &m.last, &m.lost, &m.selected, &m.arriving, &m.closed, &m.over, &m.beside} {
 		*key = m.presentKey(*key)
 	}
 	for _, name := range []*string{&m.shownMachine, &m.form.machine, &m.target.Machine, &m.was.Machine} {

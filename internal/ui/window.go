@@ -60,7 +60,8 @@ type windowState struct {
 
 	console       string // its pane, if it is open
 	consoleDead   bool
-	consoleStatus int // with which it ended, or 255 if it was killed
+	consoleActive bool // it has the focus
+	consoleStatus int  // with which it ended, or 255 if it was killed
 	consoleRows   int
 	place         string // what it was opened for; see placeName
 }
@@ -91,6 +92,7 @@ func (w *window) state() (windowState, error) {
 			w.view, st.viewDead, st.viewStatus = f[0], number(2) == 1, number(3)
 		} else {
 			st.console, st.consoleDead, st.consoleStatus, st.consoleRows, st.place = f[0], number(2) == 1, max(number(3), number(10)), number(9), f[13]
+			st.consoleActive = number(4) == 1
 		}
 	}
 	return st, nil
@@ -150,18 +152,29 @@ func (w *window) sendAway(st windowState) []string {
 }
 
 // openConsole shows a command below the view, or in place of what the console shows.
-func (w *window) openConsole(st windowState, c *exec.Cmd, place string, rows int) error {
+func (w *window) openConsole(st windowState, c *exec.Cmd, place string, rows int, focus bool) error {
 	w.given++
 	if st.console != "" {
-		_, err := w.tmux.Spawn("", slices.Concat([]string{"set-option", "-pu", "-t", st.console, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", st.console}, w.outliving(c),
-			[]string{";", "set-option", "-p", "-t", st.console, "@caio_place", place, ";", "select-pane", "-t", st.console})...)
+		args := slices.Concat([]string{"set-option", "-pu", "-t", st.console, tmux.EndedOption, ";", "respawn-pane", "-k", "-t", st.console}, w.outliving(c),
+			[]string{";", "set-option", "-p", "-t", st.console, "@caio_place", place})
+		if focus {
+			args = append(args, ";", "select-pane", "-t", st.console)
+		}
+		_, err := w.tmux.Spawn("", args...)
 		return err
 	}
 	var away []string
 	if st.hidden {
 		away = append(w.sendAway(st), ";")
 	}
-	_, err := w.tmux.Run(slices.Concat(away, []string{"split-window", "-v", "-t", w.view, "-l", strconv.Itoa(rows)}, w.outliving(c), []string{";", "set-option", "-p", "@caio_place", place})...)
+	split := []string{"split-window", "-v", "-t", w.view, "-l", strconv.Itoa(rows), "-P", "-F", "#{pane_id}"}
+	if !focus {
+		split = append(split, "-d")
+	}
+	pane, err := w.tmux.Run(slices.Concat(away, split, w.outliving(c))...)
+	if err == nil {
+		_, err = w.tmux.Run("set-option", "-p", "-t", pane, "@caio_place", place)
+	}
 	return err
 }
 

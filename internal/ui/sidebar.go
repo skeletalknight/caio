@@ -25,7 +25,7 @@ func Sidebar(h *host.Host, c config.Config, program string, args []string) error
 	if _, err := w.state(); err != nil {
 		return err
 	}
-	m := &sidebar{window: w, config: c, program: program, state: map[string]*machineState{}, ids: map[string]string{}, viewers: map[string]*viewer{}, whole: map[string]bool{}, width: c.Width, saved: loadSaved()}
+	m := &sidebar{window: w, config: c, program: program, state: map[string]*machineState{}, ids: map[string]string{}, viewers: map[string]*viewer{}, consoles: map[string]bool{}, whole: map[string]bool{}, width: c.Width, saved: loadSaved()}
 	begin := ""
 	for i, a := range args {
 		switch a {
@@ -132,6 +132,8 @@ type sidebar struct {
 	via          string // the name the machine had when its terminal was attached, which tells the way that takes
 	attached     bool   // the right side runs an attach command for shownMachine
 	attachedAt   time.Time
+	consoles     map[string]bool    // the places with a console that the user has opened and not hidden
+	beside       string             // the session the console was last made to fit
 	consoleSince time.Time          // when the console was opened
 	consoleRows  int                // its height, if the user has chosen one
 	switchable   bool               // and it is one that a viewer can switch, not a pane of the user's own tmux
@@ -279,7 +281,7 @@ func (m *sidebar) find(key string) (model.Session, bool) {
 }
 
 func (m *sidebar) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.update(msg)
+	cmd := tea.Batch(m.update(msg), m.followConsole())
 	if m.asked.IsZero() { // the right side shows what it should
 		for _, name := range m.held {
 			m.window.release(name)
@@ -402,6 +404,9 @@ func (m *sidebar) windowChanged(msg windowMsg) tea.Cmd {
 	}
 	old := m.win
 	m.win = msg.state
+	if old.width == 0 && m.win.console != "" { // the list had to start again
+		m.consoles[m.win.place] = true
+	}
 	if m.win.light != isLight {
 		setTheme(m.win.light)
 		m.statusSent = ""

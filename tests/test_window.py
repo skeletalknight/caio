@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 
-from world import A, B, C, CAIO, LIST, Terminal, cut, rows, stub, until
+from world import A, B, C, CAIO, LIST, Terminal, cut, rows, slow_tmux, stub, until
 
 
 def test_width_of_the_list(w):
@@ -255,10 +255,10 @@ def test_console(w):
     until(lambda: 'Stopped' in w.console(), w.console)
     w.type('kill %1; clear')
     w.key('Enter')
-    # It stays while the user goes to another session, and the key then asks for the one of that session.
+    # It goes when the user goes to a session in another directory, and the key then asks for the one of that.
     w.key('M-Down')
     w.wait('next', w.status, '第二个')
-    assert w.console() and w.focus() == 'view', w.panes()
+    until(lambda: not w.console() and w.focus() == 'view', w.panes)
     w.key('M-c')
     w.wait('the other directory', w.status, '终端.*~/code/two')
     until(lambda: (w.console() or '').strip(), 'there is nothing in it')
@@ -277,6 +277,121 @@ def test_console(w):
     w.key('M-c', 'M-c')
     until(lambda: not w.console() and w.panes()['view']['height'] == 41, w.panes)
     assert w.typed(A) == w.typed(B) == '', (w.typed(A), w.typed(B))
+
+
+def test_console_goes_with_the_session(w):
+    """Each directory has the console that was opened there, the focus stays in the session, and closing it folds the console."""
+    for sid, name, place in ((C, '第三个', 'one'), (B, '第二个', 'two'), (A, '第一个', 'one')):
+        os.makedirs(f'{w.home}/code/{place}', exist_ok=True)
+        w.history(sid, name, cwd=f'{w.home}/code/{place}')
+    w.start()
+    for name in ('第二个', '第三个', '第一个'):
+        w.open(name)
+    order = ['第一个', '第二个', '第三个']  # in which the keys go through them, and then from the start
+
+    def go(key, name):
+        w.key(key)
+        w.wait(f'{key} to {name}', w.status, name)
+
+    shows = lambda text: until(lambda: text in (w.console() or '') and w.focus() == 'view', lambda: (text, w.panes(), w.console()))
+    none = lambda: until(lambda: not w.console() and w.focus() == 'view' and w.panes()['view']['height'] == 41, w.panes)
+    w.key('M-l', 'M-c')
+    until(lambda: (w.console() or '').strip() and w.focus() == 'console', 'it does not open')
+    w.type('clear; echo in-$((1))-place')
+    w.key('Enter')
+    until(lambda: 'in-1-place' in w.console(), w.console)
+    steps = [('M-Down', order[1]), ('M-Down', order[2])]
+    go(*steps[0])
+    none()
+    go(*steps[1])  # in the directory of the first one
+    shows('in-1-place')
+    w.type('给会话的')
+    until(lambda: w.typed(C) == '给会话的', repr(w.typed(C)))
+    pane = w.panes()['console']['id']
+    go('M-Down', order[0])
+    time.sleep(0.5)
+    shows('in-1-place')
+    assert w.panes()['console']['id'] == pane, 'it was opened again for the same directory'
+    go('M-Down', order[1])
+    none()
+    w.key('M-c')
+    until(lambda: (w.console() or '').strip() and w.focus() == 'console', 'it does not open')
+    w.type('clear; echo in-$((2))-place')
+    w.key('Enter')
+    until(lambda: 'in-2-place' in w.console(), w.console)
+    # From one to the other, also while the list is hidden, and faster than the shells can follow.
+    w.key('M-Up')
+    shows('in-1-place')
+    w.key('M-h')
+    until(lambda: w.panes()['view']['width'] == 150, w.panes)
+    w.key('M-Down')
+    shows('in-2-place')
+    w.key('M-Down', 'M-Down', 'M-Down', 'M-Up', 'M-Up')
+    w.wait('the last of them', w.status, order[2])
+    shows('in-1-place')
+    time.sleep(1)
+    shows('in-1-place')
+    # Hidden by the user it stays hidden, and the other one does not.
+    w.key('M-c')
+    until(lambda: w.focus() == 'console', 'the key does not lead to it')
+    w.key('M-c')
+    none()
+    w.key('M-Up')
+    shows('in-2-place')
+    w.key('M-Down')
+    w.wait('back', w.status, order[2])
+    none()
+    w.key('M-h')
+    until(lambda: w.focus() == 'list' and w.list_width() == LIST, w.panes)
+    # It goes with the session that is closed, and what it shows is still there.
+    w.key('M-l', 'M-Up')
+    shows('in-2-place')
+    w.key('M-l', 'x', 'y')
+    w.wait('closed', w.right, '会话已结束')
+    until(lambda: not w.console() and w.panes()['view']['height'] == 41, w.panes)
+    w.open(order[1])
+    time.sleep(0.5)
+    assert not w.console(), 'it comes back without being asked for'
+    w.key('M-l', 'M-c')
+    until(lambda: 'in-2-place' in (w.console() or '') and w.focus() == 'console', w.console)
+    # Who is typing in it when the session ends goes on.
+    w.tell(B, 'exit')
+    w.wait('ended', w.right, '会话已结束')
+    w.type('echo still-$((3))')
+    w.key('Enter')
+    until(lambda: 'still-3' in (w.console() or '') and w.focus() == 'console', w.console)
+
+
+def test_console_cannot_follow(w):
+    """If the console of the other directory does not open, the one of this directory does not stay in its place."""
+    for sid, name, place in ((B, '第二个', 'two'), (A, '第一个', 'one')):
+        os.makedirs(f'{w.home}/code/{place}')
+        w.history(sid, name, cwd=f'{w.home}/code/{place}')
+    w.start()
+    shells = lambda: set(re.findall('console-.*', w.tmux('list-sessions', '-F', '#{session_name}', sock='r')))
+    for name in ('第二个', '第一个'):
+        w.open(name)
+        before = shells()
+        w.key('M-l', 'M-c')
+        until(lambda: (w.console() or '').strip() and w.focus() == 'console' and len(shells()) > len(before), 'it does not open')
+        w.type(f'clear; echo {name}-$((1))')
+        w.key('Enter')
+        until(lambda: f'{name}-1' in w.console(), w.console)
+        if name == '第二个':
+            gone = (shells() - before).pop()
+            w.key('M-l')
+            until(lambda: w.focus() == 'list', 'the list does not get the focus')
+    w.tmux('kill-session', '-t', f'={gone}', sock='r')
+    slow_tmux(w, ' -s console-', after='s=1')
+    w.key('M-Down')
+    w.wait('the other one', w.status, '第二个')
+    until(lambda: not w.console() and w.focus() == 'view', lambda: (w.panes(), w.console()))
+    w.wait('it says so', w.left, 'tmux')
+    os.remove(f'{w.home}/bin/tmux')
+    w.key('M-Down')
+    until(lambda: '第一个-1' in (w.console() or '') and w.focus() == 'view', lambda: (w.panes(), w.console()))
+    w.key('M-Down')
+    until(lambda: not w.console(), w.console)
 
 
 def test_console_mouse(w):

@@ -224,7 +224,8 @@ def test_relay_same_names(w):
     r = w.caio('share', 'add', 'hub', far='deep')
     assert '已连接' in r.stdout, r
     w.wait('the second', w.left, '第二台的', 20)
-    assert w.left().rsplit('─────', 1)[0].count('第一台的') == 1, w.left()
+    once = lambda: w.left().rsplit('─────', 1)[0].count('第一台的') == 1
+    until(once, w.left)  # it gets another name, for which it has to connect again
     w.open('第二台的')
     w.wait('its interface', w.right, 'stand-in cccccccc')
     w.key('C-\\')
