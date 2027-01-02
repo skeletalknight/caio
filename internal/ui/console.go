@@ -182,6 +182,9 @@ func (m *sidebar) consoleLine() string {
 	return " #[fg=colour" + colors.strong + "]" + literal(fit2(where, max(10, m.win.width-60)))
 }
 
+// inWindows tells whether this is a Linux inside Windows (WSL).
+func inWindows() bool { return os.Getenv("WSL_DISTRO_NAME") != "" }
+
 // files shows a directory in the file manager of this computer.
 func (m *sidebar) files(at, dir string) tea.Cmd {
 	if at != "" {
@@ -191,7 +194,7 @@ func (m *sidebar) files(at, dir string) tea.Cmd {
 		dir = m.home("")
 	}
 	c, name := exec.Command("xdg-open", dir), tr("文件管理器", "the file manager")
-	windows := os.Getenv("WSL_DISTRO_NAME") != ""
+	windows := inWindows()
 	switch {
 	case windows: // the Explorer does not know the paths of Linux, but the directory it is started in
 		c = exec.Command("explorer.exe", ".")

@@ -26,7 +26,7 @@ func AskToStay(c config.Config, program string) error {
 		return line == "y" || line == "yes" || line == "是", err == nil
 	}
 	start, awake := "", ""
-	if c.Autostart == nil {
+	if c.Autostart == nil && !inWindows() { // which does not start its Linux by itself
 		on, ok := ask(tr("电脑重启并登录后，自动连接，不用先打开 caio 吗？", "Connect by itself after the computer has been started and you have logged in, without opening caio first?"))
 		if !ok {
 			return nil
@@ -66,6 +66,9 @@ func Stay(program, start, awake string) error {
 	if start != "" {
 		if err := stay.SetStart(start == "on", program); err != nil {
 			return err
+		}
+		if start == "on" && inWindows() {
+			fmt.Println(tr("Windows 启动后不会自己启动 WSL，所以仍要先打开一次 Ubuntu 或 caio。", "Windows does not start WSL by itself, so Ubuntu or caio still has to be opened once."))
 		}
 		tell(start == "on", fmt.Sprintf(tr("电脑启动后会自动连接（%s）。用 caio phone --autostart off 关闭", "It connects by itself after the computer has started (%s). Turn it off with caio phone --autostart off"), stay.Where()),
 			tr("电脑启动后不自动连接，打开一次 caio 才会连上。用 caio phone --autostart on 打开", "After the computer has started, it connects once caio is opened. Change this with caio phone --autostart on"))

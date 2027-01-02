@@ -20,7 +20,8 @@ def cron(w, far):
     stub(f'{w.home}/bin/crontab', '''case "$1" in
 -l) [ -e "$HOME/cron" ] && exec cat "$HOME/cron"; echo "no crontab for you" >&2; exit 1;;
 -r) rm "$HOME/cron";;
--) cat > "$HOME/cron";;
+-) cat > "$HOME/cron.new"
+  if awk 'length > 1000 { exit 1 }' "$HOME/cron.new"; then mv "$HOME/cron.new" "$HOME/cron"; else echo '"-":1: command too long' >&2; exit 1; fi;;
 esac''')
     return f'{home}/cron'
 
@@ -28,11 +29,12 @@ esac''')
 def test_relay_stay_start(w):
     """After the computer has started, the connection comes back without a window, also where nothing but the directories of
     the system is known. What the user has there stays as it is."""
+    w.env['PATH'] += ''.join(f':/mnt/c/Program Files/Program {i} 100%/bin' for i in range(40))  # as in WSL. Cron takes 1000 characters
     w.history(B, '启动以后', far='mac')
     table = cron(w, 'mac')
     with open(table, 'w') as f:
         f.write('# mine\n5 4 * * * backup 100%\n')
-    agent = f'{w.at("mac")}/Library/LaunchAgents/io.github.skeletalknight.caio.plist'
+    agent = f'{w.at("mac")}/Library/LaunchAgents/io.github.skeletalknight.caio.plist' if MAC else f'{w.at("mac")}/.local/state/caio/start.sh'
     share(w)
     settings = lambda: json.load(open(f'{w.at("mac")}/.config/caio/config.json'))
     assert 'autostart on' in w.caio('doctor', far='mac').stdout
@@ -59,13 +61,20 @@ def test_relay_stay_start(w):
     subprocess.run(command, env={'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': w.at('mac'), **env}, check=True, timeout=20)
     until(lambda: os.path.exists(status) and not json.load(open(status)).get('problem'), 'it does not connect', 20)
     # It follows the program when that moves, and goes without a trace.
-    before = open(agent if MAC else table).read()
-    with open(agent if MAC else table, 'w') as f:
+    before = open(agent).read()
+    with open(agent, 'w') as f:
         f.write(before.replace(CAIO, '/old/caio'))
     w.env['HOME'], home = w.at('mac'), w.env['HOME']
     Terminal.start(w)
+    until(lambda: CAIO in open(agent).read(), 'the old program would be started')
+    if not MAC:  # the line of an older version, which had everything in it
+        w.key('q')
+        w.wait('its end', lambda: '\n'.join(w.screen()), 'caio-ended')
+        with open(table, 'w') as f:
+            f.write('\n'.join(lines[:2]) + f"\n@reboot env PATH='/usr/bin' '{CAIO}' background >/dev/null 2>&1 # caio\n")
+        w.tmux('send-keys', '-t', '=t:', f'clear; {shlex.quote(CAIO)}', 'Enter')
+        until(lambda: open(table).read().split('\n') == lines, 'the old line stays')
     w.env['HOME'] = home
-    until(lambda: CAIO in open(agent if MAC else table).read(), 'the old program would be started')
     r = w.caio('phone', '--autostart', 'off', far='mac')
     assert r.returncode == 0 and settings()['autostart'] is False, r
     assert not os.path.exists(agent) and open(table).read() == '# mine\n5 4 * * * backup 100%\n'
